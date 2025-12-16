@@ -19,6 +19,35 @@ const routes = [
     component: () =>
       import(/* webpackChunkName: "about" */ "../views/AboutView.vue"),
   },
+  {
+    path: "/login",
+    name: "login",
+    component: () => import(/* webpackChunkName: "login" */ "../views/LoginView.vue"),
+  },
+  {
+    path: '/manage',
+    name: 'manage',
+    component: () => import(/* webpackChunkName: "manage" */ '../components/manage/bar.vue'),
+    // redirect: "/manage/index",
+    children: [
+      // {
+      //   path: "index",
+      //   component: () => import(/* webpackChunkName: "manage" */ "../components/manage/index.vue")
+      // },
+      {
+        path: "UserList",
+        component: () => import(/* webpackChunkName: "manage" */ "../components/manage/UserList.vue")
+      },
+      {
+        path: "create-template",
+        component: () => import(/* webpackChunkName: "manage" */ "../components/manage/CreateBlank.vue")
+      },
+      {
+        path: "knowledge-manage",
+        component: () => import(/* webpackChunkName: "manage" */ "../components/manage/knowledge-manage.vue")
+      }
+    ]
+  }
 ];
 
 const router = new VueRouter({

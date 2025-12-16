@@ -1,0 +1,218 @@
+<template>
+  <div class="background">
+    <div class="login-content">
+      <h2 class="item">账号登录</h2>
+      <div class="login-card">
+        <div class="login-card-content">
+          <div class="account">
+            <el-input
+              prefix-icon="el-icon-s-custom"
+              placeholder="请输入账号"
+              v-model="userInfo.account"
+              clearable
+              class="put"
+            ></el-input>
+          </div>
+
+          <div class="password">
+            <el-input
+              prefix-icon="el-icon-lock"
+              placeholder="请输入密码"
+              v-model="userInfo.password"
+              show-password
+              class="put"
+            ></el-input>
+          </div>
+
+          <div class="captcha-container">
+            <el-input
+              prefix-icon="el-icon-user"
+              placeholder="请输入验证码"
+              v-model="userInfo.code"
+              class="captcha-input"
+            ></el-input>
+            <img
+              :src="verifyImgUrl"
+              @click="refreshCaptcha"
+              height="38px"
+              class="captcha-img"
+            />
+          </div>
+
+          <div class="remember-password">
+            <el-checkbox v-model="remember" class="checked">记住密码</el-checkbox>
+          </div>
+
+          <div class="login-button">
+            <el-button
+              type="primary"
+              class="button"
+              @click="login"
+              @keyup.enter="keyDown"
+            >登录</el-button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script>
+import router from '../router';
+
+export default {
+  name: 'Login',
+  data() {
+    return {
+      userInfo: {
+        account: "",
+        password: "",
+        code: "",
+      },
+      remember: false,
+      verifyImgUrl: this.$apiUrl + '/image/code'
+    };
+  },
+  created() {
+    this.getExistToken();
+  },
+  mounted() {
+    window.addEventListener("keydown", this.keyDown);
+  },
+  beforeDestroy() {
+    window.removeEventListener("keydown", this.keyDown);
+  },
+  methods: {
+    getExistToken() {
+      const token = localStorage.getItem('token');
+      if (token) {
+        try {
+          this.$axios.get(`/user/getToken?token=${token}`)
+            .then(res => {
+              this.setStoreState(res.data);
+              router.push('/manage');
+            })
+            .catch(() => {
+              localStorage.removeItem('token');
+            });
+        } catch (error) {
+          console.error('Token验证失败:', error);
+        }
+      }
+    },
+    keyDown(e) {
+      if (e.key === 'Enter' || e.keyCode === 13) {
+        this.login();
+      }
+    },
+    setStoreState(data) {
+      this.$store.commit('SET_USER', data);
+      localStorage.setItem('user', JSON.stringify(data));
+    },
+    refreshCaptcha() {
+      this.verifyImgUrl = `${this.$apiUrl}/image/code?t=${Date.now()}`;
+    },
+    async login() {
+      try {
+        const response = await this.$axios.post("/login/", {
+          account: this.userInfo.account,
+          password: this.userInfo.password,
+          code: this.userInfo.code,
+          remember: this.remember
+        });
+
+        if (response.data.status === "error") {
+          this.$message.error(response.data.message);
+          if (response.data.message.includes('验证码')) {
+            this.refreshCaptcha();
+          }
+        } else if (response.data.status === 'success') {
+          const data = response.data.data;
+          this.setStoreState(data);
+          this.$store.commit('SET_TOKEN', response.data.token);
+          localStorage.setItem('token', response.data.token);
+
+          this.$message.success(`登录成功！欢迎 ${data.username}`);
+          router.push('/manage');
+        }
+      } catch (error) {
+        console.error('登录失败:', error);
+        this.$message.error('登录失败，请稍后再试');
+      }
+    }
+  }
+};
+</script>
+
+<style scoped>
+* {
+  margin: 0;
+  box-sizing: border-box;
+  list-style: none;
+}
+
+.background {
+  background-image: url('../assets/Login_1.jpg');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.login-content {
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.16);
+  width: 480px;
+  padding: 20px;
+  border-radius: 8px;
+  background-color: rgba(255, 255, 255, 0.9);
+}
+
+.login-card {
+  width: 100%;
+}
+
+.item {
+  color: #1f8aee;
+  text-align: center;
+  padding-bottom: 20px;
+  border-bottom: 1px solid #e0e0e0;
+  margin-bottom: 20px;
+}
+
+.put {
+  width: 100%;
+  margin-bottom: 15px;
+}
+
+.captcha-container {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 15px;
+}
+
+.captcha-input {
+  flex: 1;
+}
+
+.captcha-img {
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.remember-password {
+  margin-bottom: 20px;
+}
+
+.login-button {
+  width: 100%;
+}
+
+.button {
+  width: 100%;
+  height: 40px;
+  font-size: 16px;
+}
+</style>
