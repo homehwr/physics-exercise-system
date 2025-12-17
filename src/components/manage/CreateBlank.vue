@@ -25,21 +25,109 @@
             />
           </el-form-item>
           
+          <!-- 修改后的知识点选择 -->
           <el-form-item label="关联知识点" class="form-item-enhanced">
-            <el-select 
-              v-model="template.knowledge" 
-              multiple 
-              filterable 
-              allow-create 
-              placeholder="输入或选择知识点"
+            <el-popover
+              placement="bottom-start"
+              width="350"
+              trigger="click"
+              v-model="knowledgeSelectVisible"
             >
-              <el-option 
-                v-for="item in knowledgeOptions" 
-                :key="item" 
-                :label="item" 
-                :value="item"
-              />
-            </el-select>
+              <!-- 使用自定义渲染的树形选择器 -->
+              <div class="knowledge-tree-container">
+                <div class="tree-search" v-if="knowledgeFlatList.length > 0">
+                  <el-input
+                    v-model="knowledgeTreeFilter"
+                    placeholder="搜索知识点"
+                    prefix-icon="el-icon-search"
+                    size="small"
+                    clearable
+                  />
+                </div>
+                
+                <el-tree
+                  ref="knowledgeTree"
+                  :data="knowledgeTreeData"
+                  :props="knowledgeTreeProps"
+                  node-key="id"
+                  show-checkbox
+                  :default-expand-all="true"
+                  :expand-on-click-node="false"
+                  :check-strictly="true"
+                  :filter-node-method="filterKnowledgeNode"
+                  :indent="20"
+                  :highlight-current="false"
+                  @check="handleTreeCheck"
+                >
+                  <!-- 使用更简洁的自定义渲染 -->
+                  <div slot-scope="{ data }" class="custom-tree-node">
+                    <!-- 使用层级图标 -->
+                    <i v-if="data.level === 1" class="el-icon-star-on level-icon level-1"></i>
+                    <i v-else-if="data.level === 2" class="el-icon-star-off level-icon level-2"></i>
+                    <i v-else class="el-icon-star-off level-icon level-3"></i>
+                    
+                    <!-- 直接显示名称 -->
+                    <span class="node-label">{{ data.name }}</span>
+                    
+                    <!-- 如果有描述，显示描述 -->
+                    <span v-if="data.description" class="node-description" :title="data.description">
+                      ({{ data.description }})
+                    </span>
+                  </div>
+                </el-tree>
+              </div>
+              
+              <!-- 选择框 -->
+              <el-select
+                slot="reference"
+                v-model="selectedKnowledgeIds"
+                multiple
+                collapse-tags
+                filterable
+                remote
+                :remote-method="searchKnowledge"
+                placeholder="请选择知识点"
+                :loading="knowledgeLoading"
+                @clear="handleKnowledgeClear"
+                clearable
+                style="width: 100%"
+                popper-class="knowledge-select-popper"
+              >
+                <el-option
+                  v-for="item in filteredKnowledgeOptions"
+                  :key="item.id"
+                  :label="getKnowledgeDisplayLabel(item)"
+                  :value="item.id"
+                  style="display: none;"
+                />
+                <div slot="empty" class="knowledge-empty">
+                  {{ knowledgeLoading ? '加载中...' : '暂无数据' }}
+                </div>
+              </el-select>
+            </el-popover>
+            
+            <!-- 已选知识点标签 -->
+            <div v-if="selectedKnowledgeIds.length > 0" class="selected-knowledge-tags">
+              <el-tag style="margin: 20px auto;"
+                v-for="knowledge in selectedKnowledgeList"
+                :key="knowledge.id"
+                closable
+                @close="removeKnowledge(knowledge.id)"
+                :type="getKnowledgeTagType(knowledge.level)"
+                size="small"
+                class="knowledge-tag"
+              >
+                <i v-if="knowledge.level === 1" class="el-icon-star-on"></i>
+                <i v-else-if="knowledge.level === 2" class="el-icon-star-off"></i>
+                <i v-else class="el-icon-star-off"></i>
+                {{ knowledge.name }}
+                <span v-if="knowledge.level > 1" class="knowledge-level">({{ knowledge.level }}级)</span>
+              </el-tag>
+            </div>
+            
+            <div class="knowledge-tip">
+              <p><i class="el-icon-info"></i> 可选择任意级别知识点，支持自由组合，最多可选择5个知识点</p>
+            </div>
           </el-form-item>
           
           <el-form-item label="随机参数题目" class="form-item-enhanced">
@@ -73,7 +161,7 @@
               style="width: 100%"
               class="parameter-table"
             >
-              <el-table-column label="参数名" width="150">
+              <el-table-column label="参数名" width="180">
                 <template slot-scope="{ row }">
                   <el-input 
                     v-model="row.name" 
@@ -84,7 +172,7 @@
                 </template>
               </el-table-column>
               
-              <el-table-column label="最小值" width="150">
+              <el-table-column label="最小值" width="180">
                 <template slot-scope="{ row }">
                   <el-input-number 
                     v-model="row.min" 
@@ -96,7 +184,7 @@
                 </template>
               </el-table-column>
               
-              <el-table-column label="最大值" width="150">
+              <el-table-column label="最大值" width="180">
                 <template slot-scope="{ row }">
                   <el-input-number 
                     v-model="row.max" 
@@ -108,7 +196,7 @@
                 </template>
               </el-table-column>
               
-              <el-table-column label="步长" width="150">
+              <el-table-column label="步长" width="180">
                 <template slot-scope="{ row }">
                   <el-input-number 
                     v-model="row.step" 
@@ -136,8 +224,8 @@
             
             <div class="usage-tip">
               <p><i class="el-icon-info"></i> 使用提示：</p>
-              <p>1. 在题目内容中使用 <code>{{参数名}}</code> 格式插入参数占位符</p>
-              <p>2. 例如：质量为 <code>{{m}}</code> kg 的物体</p>
+              <p>1. 在题目内容中使用 <code v-pre>{{参数名}}</code> 格式插入参数占位符</p>
+              <p>2. 例如：质量为 <code v-pre>{{m}}</code> kg 的物体</p>
               <p>3. 在正确答案计算公式中直接使用参数名进行计算</p>
             </div>
           </div>
@@ -162,9 +250,6 @@
                   <el-button size="small" @click="insertBlank" title="插入填空">
                     <i class="el-icon-edit-outline"></i> 填空
                   </el-button>
-                  <el-button size="small" @click="insertFormula" title="插入公式">
-                    <i class="el-icon-plus"></i> 公式
-                  </el-button>
                 </el-button-group>
               </div>
               
@@ -181,7 +266,7 @@
                   :mode="mode"
                   v-model="template.template_content"
                   @onCreated="handleCreated"
-                  @onChange="handleChange"
+                  @change="handleChange"
                   style="height: 400px; overflow-y: hidden;"
                 />
               </div>
@@ -229,10 +314,14 @@
                       <i class="el-icon-edit"></i> 编辑公式
                     </el-button>
                   </div>
-                  <div class="formula-display">
-                    <div v-if="template.correct_answer_formula" class="formula-content" v-html="renderedFormula"></div>
-                    <div v-else class="formula-placeholder">点击"编辑公式"按钮输入计算公式</div>
-                  </div>
+                  <!-- 修改为简单的文本输入框 -->
+                  <el-input
+                    v-model="template.correct_answer_formula"
+                    type="textarea"
+                    :rows="3"
+                    placeholder="请输入计算公式，例如：0.5 * m * v**2"
+                    @input="updatePreview"
+                  />
                 </div>
                 <div class="formula-tip">
                   <p><i class="el-icon-info"></i> 提示：使用题目参数进行计算，计算结果将作为正确答案</p>
@@ -323,19 +412,25 @@
       </div>
     </div>
     
-    <!-- 公式编辑器弹窗 -->
+    <!-- 公式编辑器弹窗 - 修改为简单输入框 -->
     <el-dialog 
       :visible.sync="showFormulaDialog" 
-      title="编辑公式" 
-      width="700px"
+      :title="formulaTarget === 'blank' ? '为填空添加公式' : '编辑公式'" 
+      width="500px"
       custom-class="formula-dialog"
     >
       <div class="formula-editor-container">
-        <div ref="mathliveEditor" class="mathlive-editor"></div>
+        <el-input
+          v-model="formulaText"
+          type="textarea"
+          :rows="4"
+          placeholder="请输入公式，支持LaTeX格式，例如：E=mc^2 或 \frac{a}{b}"
+          @keydown.ctrl.enter="insertFormula"
+        />
       </div>
       <div slot="footer" class="dialog-footer">
         <el-button @click="showFormulaDialog = false">取消</el-button>
-        <el-button type="primary" @click="insertFormula">插入</el-button>
+        <el-button type="primary" @click="insertFormula">确定</el-button>
       </div>
     </el-dialog>
   </div>
@@ -344,12 +439,14 @@
 <script>
 import { Editor, Toolbar } from '@wangeditor/editor-for-vue'
 import { Boot } from '@wangeditor/editor'
-import formulaModule from '@wangeditor/plugin-formula'
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 
-// 注册公式插件
-Boot.registerModule(formulaModule)
+// 导入知识点API
+import { 
+  getAllKnowledgePoints,
+  getKnowledgePointsFlat3
+} from '@/api/knowledge';
 
 export default {
   name: 'CreateFillBlankTemplate',
@@ -359,10 +456,30 @@ export default {
   },
   data() {
     return {
-      // 知识点选项（示例）
-      knowledgeOptions: [
-        '力学', '电磁学', '光学', '热学', '原子物理', '相对论'
-      ],
+      // 知识点树形数据
+      knowledgeTreeData: [],
+      knowledgeTreeProps: {
+        children: 'children',
+        label: 'name',
+        disabled: 'disabled'
+      },
+      // 知识点搜索关键词
+      knowledgeSearchKeyword: '',
+      knowledgeTreeFilter: '',
+      // 知识点加载状态
+      knowledgeLoading: false,
+      // 知识选择弹窗显示
+      knowledgeSelectVisible: false,
+      // 已选知识点ID数组
+      selectedKnowledgeIds: [],
+      // 已选知识点列表
+      selectedKnowledgeList: [],
+      // 所有知识点的扁平列表（用于搜索）
+      knowledgeFlatList: [],
+      // 搜索过滤后的知识点选项
+      filteredKnowledgeOptions: [],
+      // 树形选择器选中的节点
+      treeCheckedNodes: [],
       
       // 题目模板数据
       template: {
@@ -373,7 +490,8 @@ export default {
         correct_answer: '',
         question_type: 4, // 填空题
         difficulty: 3,
-        knowledge: [],
+        knowledge_ids: [], // 修改为存储知识点ID
+        knowledge_names: [], // 新增：存储知识点名称
         question_image: '',
         create_time: new Date()
       },
@@ -394,8 +512,8 @@ export default {
       editorRef: null,
       mode: 'default',
       showFormulaDialog: false,
-      mathField: null,
-      formulaTarget: null, // 用于标记当前正在为哪个填空添加公式
+      formulaText: '',
+      formulaTarget: 'editor', // 'editor' 或 'blank'
       formulaTargetIndex: -1, // 填空索引
       
       // 编辑器配置
@@ -417,10 +535,6 @@ export default {
             onError(file, err, res) {
               console.log(`${file.name} 上传出错`, err, res)
             },
-          },
-          // 插入公式配置
-          insertFormula: {
-            // 可以留空使用默认配置
           }
         }
       },
@@ -453,8 +567,6 @@ export default {
           'codeBlock',
           'divider',
           '|',
-          'insertFormula', // 插入公式
-          '|',
           'undo',
           'redo'
         ]
@@ -462,6 +574,20 @@ export default {
     };
   },
   computed: {
+    // 计算知识点的显示标签
+    getKnowledgeDisplayLabel() {
+      return (knowledge) => {
+        if (!knowledge) return '';
+        let label = knowledge.name;
+        if (knowledge.level) {
+          label += ` (${knowledge.level}级)`;
+        }
+        if (knowledge.parent_name) {
+          label = `${knowledge.parent_name} / ${label}`;
+        }
+        return label;
+      };
+    },
     // 渲染题目内容（处理公式和参数）
     renderedContent() {
       if (!this.template.template_content) return '请输入题目内容...';
@@ -491,66 +617,7 @@ export default {
       }
       
       return content;
-    },
-    
-    // 渲染公式预览
-    renderedFormula() {
-      if (!this.template.correct_answer_formula) return '';
-      
-      try {
-        return katex.renderToString(this.template.correct_answer_formula, {
-          throwOnError: false,
-          displayMode: false
-        });
-      } catch (e) {
-        return this.template.correct_answer_formula;
-      }
     }
-  },
-  mounted() {
-    // 初始化预览
-    this.updatePreview();
-    
-    // 加载MathLive库
-    this.loadMathLive();
-  },
-  
-  // 优化MathLive的加载方式，提供更稳健的加载机制
-  async loadMathLive() {
-    try {
-      if (!window.MathLive) {
-        // 使用动态导入代替直接插入script标签
-        await this.loadMathLiveScript();
-        console.log('MathLive loaded successfully');
-      } else {
-        console.log('MathLive already loaded');
-      }
-    } catch (error) {
-      console.error('Failed to load MathLive:', error);
-      this.$message.error('公式编辑器加载失败，请刷新页面重试');
-    }
-  },
-  
-  loadMathLiveScript() {
-    return new Promise((resolve, reject) => {
-      const script = document.createElement('script');
-      script.src = 'https://unpkg.com/mathlive/dist/mathlive.min.js';
-      script.onload = () => {
-        // 添加MathLive的CSS样式
-        if (!document.getElementById('mathlive-css')) {
-          const style = document.createElement('link');
-          style.id = 'mathlive-css';
-          style.rel = 'stylesheet';
-          style.href = 'https://unpkg.com/mathlive/dist/mathlive-fonts.css';
-          document.head.appendChild(style);
-        }
-        resolve();
-      };
-      script.onerror = (error) => {
-        reject(error);
-      };
-      document.head.appendChild(script);
-    });
   },
   watch: {
     'template.if_random': function() {
@@ -558,19 +625,168 @@ export default {
         this.template.parameter_rules = [];
       }
       this.updatePreview();
+    },
+    
+    // 监听已选知识点ID变化
+    selectedKnowledgeIds(newVal) {
+      // 更新模板中的知识点ID
+      this.template.knowledge_ids = newVal;
+      
+      // 更新已选知识点列表
+      this.updateSelectedKnowledgeList();
+      
+      // 限制最多选择5个
+      if (newVal.length > 5) {
+        this.$message.warning('最多只能选择5个知识点');
+        this.selectedKnowledgeIds = newVal.slice(0, 5);
+        // 更新树形选择器的选中状态
+        this.updateTreeCheckedNodes();
+      }
+    },
+    knowledgeTreeFilter(val){
+      if (this.$refs.knowledgeTree) {
+        this.$refs.knowledgeTree.filter(val);
+      }
     }
   },
+  mounted() {
+    // 初始化预览
+    this.updatePreview();
+    
+    // 加载知识点数据
+    this.fetchKnowledgeData();
+  },
+  
   methods: {
-    // 加载MathLive库
-    loadMathLive() {
-      if (!window.MathLive) {
-        const script = document.createElement('script');
-        script.src = 'https://unpkg.com/mathlive/dist/mathlive.min.js';
-        script.onload = () => {
-          console.log('MathLive loaded successfully');
-        };
-        document.head.appendChild(script);
+    // 加载知识点数据
+    async fetchKnowledgeData() {
+      this.knowledgeLoading = true;
+      try {
+        // 获取树形知识点数据
+        const response = await getAllKnowledgePoints();
+        console.log('树形知识点数据:', response.data);
+        
+        this.knowledgeTreeData = response.data || [];
+        
+        // 获取扁平知识点数据用于搜索
+        const flatResponse = await getKnowledgePointsFlat3();
+        console.log('扁平知识点数据:', flatResponse.data);
+        
+        this.knowledgeFlatList = flatResponse.data || [];
+        
+        // 为扁平列表中的每个知识点添加父级路径信息
+        this.knowledgeFlatList.forEach(item => {
+          this.addParentPathToItem(item);
+        });
+        
+        // 初始化过滤选项
+        this.filteredKnowledgeOptions = [...this.knowledgeFlatList];
+        
+        console.log('知识点数据加载成功');
+      } catch (error) {
+        console.error('加载知识点数据失败:', error);
+        this.$message.error('加载知识点数据失败');
+      } finally {
+        this.knowledgeLoading = false;
       }
+    },
+
+    // 为知识点添加父级路径信息
+    addParentPathToItem(item) {
+      if (!item || !item.parent_id) {
+        item.parent_name = null;
+        item.full_path = item.name;
+        return;
+      }
+      
+      // 查找父级知识点
+      const findParent = (id) => {
+        return this.knowledgeFlatList.find(k => k.id === id);
+      };
+      
+      const parent = findParent(item.parent_id);
+      if (parent) {
+        item.parent_name = parent.name;
+        item.full_path = `${parent.name} / ${item.name}`;
+      } else {
+        item.parent_name = null;
+        item.full_path = item.name;
+      }
+    },
+    
+    // 搜索知识点
+    searchKnowledge(query) {
+      this.knowledgeSearchKeyword = query;
+      if (query) {
+        this.filteredKnowledgeOptions = this.knowledgeFlatList.filter(item => {
+          return item.name.toLowerCase().includes(query.toLowerCase()) ||
+                 (item.full_path && item.full_path.toLowerCase().includes(query.toLowerCase())) ||
+                 (item.description && item.description.toLowerCase().includes(query.toLowerCase()));
+        });
+      } else {
+        this.filteredKnowledgeOptions = [...this.knowledgeFlatList];
+      }
+    },
+    
+    // 更新已选知识点列表
+    updateSelectedKnowledgeList() {
+      this.selectedKnowledgeList = this.knowledgeFlatList.filter(item => 
+        this.selectedKnowledgeIds.includes(item.id)
+      );
+      
+      // 更新模板中的知识点名称
+      this.template.knowledge_names = this.selectedKnowledgeList.map(item => item.name);
+    },
+    
+    // 获取知识点的标签类型
+    getKnowledgeTagType(level) {
+      switch(level) {
+        case 1: return 'primary';
+        case 2: return 'success';
+        case 3: return 'warning';
+        default: return 'info';
+      }
+    },
+    
+    // 删除已选知识点
+    removeKnowledge(knowledgeId) {
+      const index = this.selectedKnowledgeIds.indexOf(knowledgeId);
+      if (index > -1) {
+        this.selectedKnowledgeIds.splice(index, 1);
+        
+        // 更新树形选择器的选中状态
+        this.updateTreeCheckedNodes();
+      }
+    },
+    
+    // 清空知识点选择
+    handleKnowledgeClear() {
+      this.selectedKnowledgeIds = [];
+      this.updateTreeCheckedNodes();
+    },
+    
+    // 更新树形选择器的选中状态
+    updateTreeCheckedNodes() {
+      if (this.$refs.knowledgeTree) {
+        this.$refs.knowledgeTree.setCheckedKeys(this.selectedKnowledgeIds);
+      }
+    },
+    
+    // 树形节点过滤
+    filterKnowledgeNode(value, data) {
+      if (!value) return true;
+      return data.name.toLowerCase().includes(value.toLowerCase()) ||
+             (data.description && data.description.toLowerCase().includes(value.toLowerCase()));
+    },
+    
+    // 树形选择器选中变化
+    handleTreeCheck(data, checkedInfo) {
+      // 获取当前选中的所有节点
+      const checkedNodes = checkedInfo.checkedNodes || [];
+      const checkedKeys = checkedNodes.map(node => node.id);
+      
+      // 更新选中的知识点ID
+      this.selectedKnowledgeIds = [...new Set(checkedKeys)];
     },
     
     // 编辑器创建回调
@@ -687,7 +903,9 @@ export default {
         // 构建提交数据
         const formData = {
           ...this.template,
-          knowledge: this.template.knowledge.join(',')
+          // 知识点相关字段
+          knowledge_ids: this.selectedKnowledgeIds,
+          knowledge_names: this.template.knowledge_names
         };
         
         console.log('Saving template:', formData);
@@ -712,20 +930,29 @@ export default {
         correct_answer: '',
         question_type: 4,
         difficulty: 3,
-        knowledge: [],
+        knowledge_ids: [],
+        knowledge_names: [],
         question_image: '',
         create_time: new Date()
       };
+      this.selectedKnowledgeIds = [];
+      this.selectedKnowledgeList = [];
       this.blanks = [{ answer: '' }];
       this.previewData = {
         parameters: {},
         renderedContent: '',
         answerPreview: ''
       };
+      this.formulaText = '';
       
       // 重置编辑器内容
       if (this.editorRef) {
         this.editorRef.setHtml('');
+      }
+      
+      // 重置树形选择器
+      if (this.$refs.knowledgeTree) {
+        this.$refs.knowledgeTree.setCheckedKeys([]);
       }
       
       this.$message.success('表单已重置');
@@ -747,22 +974,28 @@ export default {
       this.updatePreview();
     },
     
-    // 插入参数占位符
+    // 插入参数占位符 - 修复后的方法
     insertParameter() {
       if (this.template.if_random && this.template.parameter_rules.length > 0) {
-        // 如果有定义的参数，让用户选择
+        // 如果有定义的参数，显示参数列表让用户选择
         const paramNames = this.template.parameter_rules.map(rule => rule.name).filter(name => name);
         if (paramNames.length > 0) {
           this.$prompt('请输入参数名', '插入参数', {
             confirmButtonText: '确定',
             cancelButtonText: '取消',
             inputValue: paramNames[0],
+            inputPlaceholder: '请输入参数名',
             inputValidator: (value) => {
               if (!value) return '参数名不能为空';
+              if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(value)) {
+                return '参数名必须是有效的变量名（字母、数字、下划线，且以字母或下划线开头）';
+              }
               return true;
             }
           }).then(({ value }) => {
-            this.insertText(`{{${value}}}`);
+            if (value) {
+              this.insertText(`{{${value}}}`);
+            }
           }).catch(() => {
             // 用户取消
           });
@@ -784,9 +1017,45 @@ export default {
     insertText(text) {
       if (this.editorRef) {
         this.editorRef.insertText(text);
+        this.editorRef.focus();
       } else {
         this.$message.warning('编辑器未初始化');
       }
+    },
+    
+    // 显示公式编辑器
+    showFormulaEditor() {
+      this.formulaTarget = 'editor';
+      this.formulaText = '';
+      this.showFormulaDialog = true;
+    },
+    
+    // 插入公式
+    insertFormula() {
+      if (!this.formulaText.trim()) {
+        this.$message.warning('请输入公式内容');
+        return;
+      }
+      
+      if (this.formulaTarget === 'editor') {
+        // 插入到题目内容编辑器
+        this.insertText(`$${this.formulaText}$`);
+      } else if (this.formulaTarget === 'blank' && this.formulaTargetIndex >= 0) {
+        // 插入到填空答案
+        this.blanks[this.formulaTargetIndex].answer += `$${this.formulaText}$`;
+        this.updateAnswer();
+      }
+      
+      this.showFormulaDialog = false;
+      this.formulaText = '';
+    },
+    
+    // 为填空添加公式
+    addFormulaToBlank(index) {
+      this.formulaTarget = 'blank';
+      this.formulaTargetIndex = index;
+      this.formulaText = '';
+      this.showFormulaDialog = true;
     },
     
     // 图片上传方法
@@ -841,49 +1110,19 @@ export default {
       this.updatePreview();
     },
     
-    // 公式编辑器
-    showFormulaEditor() {
-      this.showFormulaDialog = true;
-      this.$nextTick(() => {
-        if (!this.mathField) this.initMathLive();
-      });
+    getKnowledgeDisplayName(knowledge) {
+      if (!knowledge) return '';
+      
+      // 根据层级添加前缀
+      const levelPrefix = {
+        1: '【一级】',
+        2: '  ├─【二级】',
+        3: '  │  └─【三级】'
+      };
+      
+      const prefix = levelPrefix[knowledge.level] || '';
+      return `${prefix} ${knowledge.name}`;
     },
-    
-    // 初始化MathLive
-    initMathLive() {
-      if (window.MathLive && this.$refs.mathliveEditor) {
-        this.mathField = window.MathLive.makeMathField(this.$refs.mathliveEditor, {
-          virtualKeyboardMode: 'manual',
-          virtualKeyboards: 'all',
-          onContentDidChange: () => {}
-        });
-      }
-    },
-    
-    // 插入公式
-    insertFormula() {
-      if (this.mathField) {
-        const latex = this.mathField.getValue();
-        this.insertText(`$${latex}$`);
-      }
-      this.showFormulaDialog = false;
-    },
-    
-    // 为填空添加公式
-    addFormulaToBlank(index) {
-      this.showFormulaDialog = true;
-      this.$nextTick(() => {
-        if (!this.mathField) this.initMathLive();
-        // 设置回调，在公式插入后更新填空
-        this.mathField.setValue('');
-        this.mathField.insert = () => {
-          const latex = this.mathField.getValue();
-          this.blanks[index].answer = `$${latex}$`;
-          this.updateAnswer();
-          this.showFormulaDialog = false;
-        };
-      });
-    }
   },
   
   // 组件销毁前销毁编辑器
@@ -1366,15 +1605,13 @@ export default {
 }
 
 .formula-editor-container {
-  height: 350px;
+  width: 100%;
 }
 
-.mathlive-editor {
-  width: 100%;
-  height: 100%;
-  border: 1px solid #dcdfe6;
-  border-radius: 4px;
-  padding: 15px;
+.formula-editor-container .el-textarea__inner {
+  font-family: 'Consolas', 'Monaco', monospace;
+  font-size: 16px;
+  line-height: 1.5;
 }
 
 /* 响应式设计 */
@@ -1452,5 +1689,84 @@ export default {
     width: 100%;
     height: 150px;
   }
+}
+
+/* 知识树样式 */
+.knowledge-tree-container {
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.tree-search {
+  padding: 8px;
+  border-bottom: 1px solid #ebeef5;
+}
+
+.custom-tree-node {
+  display: flex;
+  align-items: center;
+  padding: 5px 0;
+  width: 100%;
+}
+
+.level-icon {
+  margin-right: 5px;
+  font-size: 14px;
+}
+
+.level-1 {
+  color: #409EFF;
+}
+
+.level-2 {
+  color: #67C23A;
+}
+
+.level-3 {
+  color: #E6A23C;
+}
+
+.node-label {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.node-description {
+  font-size: 12px;
+  color: #909399;
+  margin-left: 5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 150px;
+}
+
+.selected-knowledge-tags {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.knowledge-tag {
+  margin: 2px 4px 2px 0;
+}
+
+.knowledge-level {
+  font-size: 12px;
+  opacity: 0.8;
+  margin-left: 2px;
+}
+
+.knowledge-tip {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #909399;
+  line-height: 1.4;
+}
+
+.knowledge-tip i {
+  margin-right: 4px;
+  color: #409EFF;
 }
 </style>

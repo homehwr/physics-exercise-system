@@ -45,6 +45,18 @@ const routes = [
       {
         path: "knowledge-manage",
         component: () => import(/* webpackChunkName: "manage" */ "../components/manage/knowledge-manage.vue")
+      },
+      {
+        path: "create-blank-normal",
+        component: () => import(/* webpackChunkName: "manage" */ "../components/manage/createQuestion/CreateBlankNormal.vue")
+      },
+      {
+        path: "view-blank-normal",
+        component: () => import(/* webpackChunkName: "manage" */ "../components/manage/viewQuestion/ViewBlankNormal.vue")
+      },
+      {
+        path: "edit-blank-normal",
+        component: () => import(/* webpackChunkName: "manage" */ "../components/manage/viewQuestion/EditBlankNormal.vue")
       }
     ]
   }

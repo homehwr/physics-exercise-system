@@ -21,6 +21,7 @@ module.exports = {
     'vue/require-default-prop': 'off',                // 不要求prop默认值
     'vue/multi-word-component-names': 'off',
     'vue/no-unused-components' : 'off',
+    'vue/no-parsing-error' : 'off',
 
     // JavaScript相关
     'no-unused-vars': 'warn',

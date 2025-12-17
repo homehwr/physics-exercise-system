@@ -37,6 +37,14 @@ export function getKnowledgePointsFlat() {
   })
 }
 
+// 获取扁平列表（用于新增题目的地方）
+export function getKnowledgePointsFlat3() {
+  return axiosInstance({
+    url: '/points/knowledge-points/flat3',
+    method: 'get'
+  })
+}
+
 // 获取知识点详情
 export function getKnowledgePoint(id) {
   return axiosInstance({
