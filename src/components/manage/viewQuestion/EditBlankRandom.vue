@@ -1,0 +1,2872 @@
+<template>
+  <div class="random-question-container">
+    <div class="header">
+      <h1>编辑随机参数填空题</h1>
+      <div class="actions">
+        <el-button type="primary" @click="handleSave" :loading="saving">保存修改</el-button>
+        <el-button @click="handleBack">返回列表</el-button>
+      </div>
+    </div>
+    
+    <div v-if="loading" class="loading-container">
+      <div class="loading-content">
+        <i class="el-icon-loading"></i>
+        <p>正在加载模板数据...</p>
+      </div>
+    </div>
+    
+    <div v-else class="editor-layout">
+      <!-- 左侧属性面板 -->
+      <div class="properties-panel">
+        <div class="panel-header">
+          <i class="el-icon-setting"></i>
+          <span>题目属性</span>
+        </div>
+        <el-form label-position="top">
+          <el-form-item label="难度等级" class="form-item-enhanced">
+            <el-rate 
+              v-model="template.difficulty" 
+              :max="5" 
+              show-text 
+              :texts="['简单', '较易', '中等', '较难', '困难']"
+            />
+          </el-form-item>
+          
+          <!-- 知识点选择 -->
+          <el-form-item label="关联知识点" class="form-item-enhanced">
+            <el-popover
+              placement="bottom-start"
+              width="350"
+              trigger="click"
+              v-model="knowledgeSelectVisible"
+            >
+              <!-- 使用自定义渲染的树形选择器 -->
+              <div class="knowledge-tree-container">
+                <div class="tree-search" v-if="knowledgeFlatList.length > 0">
+                  <el-input
+                    v-model="knowledgeTreeFilter"
+                    placeholder="搜索知识点"
+                    prefix-icon="el-icon-search"
+                    size="small"
+                    clearable
+                  />
+                </div>
+                
+                <el-tree
+                  ref="knowledgeTree"
+                  :data="knowledgeTreeData"
+                  :props="knowledgeTreeProps"
+                  node-key="id"
+                  show-checkbox
+                  :default-expand-all="true"
+                  :expand-on-click-node="false"
+                  :check-strictly="true"
+                  :filter-node-method="filterKnowledgeNode"
+                  :indent="20"
+                  :highlight-current="false"
+                  @check="handleTreeCheck"
+                >
+                  <!-- 使用更简洁的自定义渲染 -->
+                  <div slot-scope="{ data }" class="custom-tree-node">
+                    <!-- 使用层级图标 -->
+                    <i v-if="data.level === 1" class="el-icon-star-on level-icon level-1"></i>
+                    <i v-else-if="data.level === 2" class="el-icon-star-off level-icon level-2"></i>
+                    <i v-else class="el-icon-star-off level-icon level-3"></i>
+                    
+                    <!-- 直接显示名称 -->
+                    <span class="node-label">{{ data.name }}</span>
+                    
+                    <!-- 如果有描述，显示描述 -->
+                    <span v-if="data.description" class="node-description" :title="data.description">
+                      ({{ data.description }})
+                    </span>
+                  </div>
+                </el-tree>
+              </div>
+              
+              <!-- 选择框 -->
+              <el-select
+                slot="reference"
+                v-model="selectedKnowledgeIds"
+                multiple
+                collapse-tags
+                filterable
+                remote
+                :remote-method="searchKnowledge"
+                placeholder="请选择知识点"
+                :loading="knowledgeLoading"
+                @clear="handleKnowledgeClear"
+                clearable
+                style="width: 100%"
+                popper-class="knowledge-select-popper"
+              >
+                <el-option
+                  v-for="item in filteredKnowledgeOptions"
+                  :key="item.id"
+                  :label="getKnowledgeDisplayLabel(item)"
+                  :value="item.id"
+                  style="display: none;"
+                />
+                <div slot="empty" class="knowledge-empty">
+                  {{ knowledgeLoading ? '加载中...' : '暂无数据' }}
+                </div>
+              </el-select>
+            </el-popover>
+            
+            <!-- 已选知识点标签 -->
+            <div v-if="selectedKnowledgeIds.length > 0" class="selected-knowledge-tags">
+              <el-tag
+                v-for="knowledge in selectedKnowledgeList"
+                :key="knowledge.id"
+                closable
+                @close="removeKnowledge(knowledge.id)"
+                :type="getKnowledgeTagType(knowledge.level)"
+                size="small"
+                class="knowledge-tag"
+              >
+                <i v-if="knowledge.level === 1" class="el-icon-star-on"></i>
+                <i v-else-if="knowledge.level === 2" class="el-icon-star-off"></i>
+                <i v-else class="el-icon-star-off"></i>
+                {{ knowledge.name }}
+                <span v-if="knowledge.level > 1" class="knowledge-level">({{ knowledge.level }}级)</span>
+              </el-tag>
+            </div>
+            
+            <div class="knowledge-tip">
+              <p><i class="el-icon-info"></i> 可选择任意级别知识点，支持自由组合，最多可选择5个知识点</p>
+            </div>
+          </el-form-item>
+          
+          <el-form-item label="题目备注" class="form-item-enhanced">
+            <el-input
+              v-model="template.remark"
+              type="textarea"
+              :rows="3"
+              placeholder="可输入题目备注信息（选填）"
+              maxlength="200"
+              show-word-limit
+            />
+          </el-form-item>
+        </el-form>
+      </div>
+      
+      <!-- 中央编辑区 -->
+      <div class="editor-area">
+        <div class="panel-header">
+          <i class="el-icon-edit"></i>
+          <span>题目编辑</span>
+        </div>
+        <el-form label-position="top">
+          <!-- 参数设置组件 -->
+          <div class="parameter-settings">
+            <div class="parameter-header">
+              <h3><i class="el-icon-connection"></i> 参数规则设置</h3>
+              <el-button type="primary" size="small" @click="addParameter">
+                <i class="el-icon-plus"></i> 添加参数
+              </el-button>
+            </div>
+            
+            <div v-if="template.parameter_rules.length === 0" class="empty-tip">
+              <el-empty description="暂无参数规则" :image-size="80">
+                <p>请添加参数并设置范围</p>
+              </el-empty>
+            </div>
+            
+            <el-table 
+              v-else
+              :data="template.parameter_rules" 
+              border 
+              style="width: 100%"
+              class="parameter-table"
+            >
+              <el-table-column label="参数名" width="180">
+                <template slot-scope="{ row, $index }">
+                  <el-input 
+                    v-model="row.name" 
+                    placeholder="如: m, v" 
+                    size="small"
+                    @change="validateParameterName(row, $index)"
+                  />
+                </template>
+              </el-table-column>
+              
+              <el-table-column label="最小值" width="180">
+                <template slot-scope="{ row }">
+                  <el-input-number 
+                    v-model="row.min" 
+                    :step="0.1" 
+                    size="small"
+                    controls-position="right"
+                    @change="validateParamRange(row)"
+                  />
+                </template>
+              </el-table-column>
+              
+              <el-table-column label="最大值" width="180">
+                <template slot-scope="{ row }">
+                  <el-input-number 
+                    v-model="row.max" 
+                    :step="0.1" 
+                    size="small"
+                    controls-position="right"
+                    @change="validateParamRange(row)"
+                  />
+                </template>
+              </el-table-column>
+              
+              <el-table-column label="步长" width="180">
+                <template slot-scope="{ row }">
+                  <el-input-number 
+                    v-model="row.step" 
+                    :step="0.1" 
+                    :min="0.1" 
+                    size="small"
+                    controls-position="right"
+                  />
+                </template>
+              </el-table-column>
+              
+              <el-table-column label="操作" width="80">
+                <template slot-scope="{ $index }">
+                  <el-button 
+                    type="danger" 
+                    icon="el-icon-delete" 
+                    circle 
+                    size="small"
+                    @click="removeParameter($index)"
+                    :disabled="template.parameter_rules.length <= 1"
+                  />
+                </template>
+              </el-table-column>
+            </el-table>
+            
+            <div class="usage-tip">
+              <p><i class="el-icon-info"></i> 使用提示：</p>
+              <p>1. 在题目内容中使用 <code v-pre>{{参数名}}</code> 格式插入参数占位符</p>
+              <p>2. 例如：质量为 <code v-pre>{{m}}</code> kg 的物体</p>
+              <p>3. 在正确答案计算公式中直接使用参数名进行计算</p>
+            </div>
+          </div>
+          
+          <el-form-item label="题目内容" class="form-item-enhanced">
+            <!-- 富文本编辑器 -->
+            <div class="rich-text-editor">
+              <div class="editor-toolbar">
+                <el-button-group>
+                  <el-button 
+                    size="small" 
+                    @click="insertParameter" 
+                    title="插入参数占位符"
+                  >
+                    <i class="el-icon-connection"></i> 插入参数
+                  </el-button>
+                  <el-button 
+                    size="small" 
+                    @click="insertBlank" 
+                    title="插入填空"
+                  >
+                    <i class="el-icon-edit-outline"></i> 插入填空
+                  </el-button>
+                  <el-button 
+                    size="small" 
+                    @click="showFormulaEditor" 
+                    title="插入公式"
+                  >
+                    <i class="el-icon-s-operation"></i> 插入公式
+                  </el-button>
+                  <el-button 
+                    size="small" 
+                    @click="showQuickFormula" 
+                    title="快速插入常用公式"
+                  >
+                    <i class="el-icon-collection"></i> 常用公式
+                  </el-button>
+                </el-button-group>
+              </div>
+              
+              <!-- 编辑器区域 -->
+              <div class="editor-wrapper">
+                <Toolbar
+                  :editor="editorRef"
+                  :defaultConfig="toolbarConfig"
+                  :mode="mode"
+                  style="border-bottom: 1px solid #ccc"
+                />
+                <Editor
+                  :defaultConfig="editorConfig"
+                  :mode="mode"
+                  v-model="template.template_content"
+                  @onCreated="handleCreated"
+                  @change="handleChange"
+                  style="height: 400px; overflow-y: hidden;"
+                />
+              </div>
+              
+              <div class="editor-tip">
+                <p><i class="el-icon-info"></i> 提示：</p>
+                <p>1. 使用"插入参数"按钮添加参数占位符，如 <code v-pre>{{m}}</code></p>
+                <p>2. 使用"插入填空"按钮添加填空位置，如 <code>______</code></p>
+                <p>3. 公式使用LaTeX语法，在预览时会自动渲染</p>
+              </div>
+            </div>
+          </el-form-item>
+          
+          <!-- 图片上传区域 -->
+          <el-form-item label="题目配图（可选）" class="form-item-enhanced">
+            <div class="image-upload-section">
+              <el-upload
+                class="image-uploader"
+                action="/api/upload"
+                :show-file-list="false"
+                :before-upload="beforeImageUpload"
+                :on-success="handleImageSuccess"
+                :on-error="handleImageError"
+              >
+                <img v-if="template.question_image" :src="template.question_image" class="uploaded-image">
+                <div v-else class="uploader-placeholder">
+                  <i class="el-icon-plus"></i>
+                  <div class="upload-text">点击上传图片</div>
+                  <div class="upload-tip">支持 JPG、PNG 格式，不超过 2MB</div>
+                </div>
+              </el-upload>
+              
+              <div v-if="template.question_image" class="image-actions">
+                <el-button size="small" @click="handleImageRemove">
+                  <i class="el-icon-delete"></i> 移除图片
+                </el-button>
+              </div>
+            </div>
+          </el-form-item>
+          
+          <!-- 答案设置 -->
+          <div class="answer-settings">
+            <el-form-item label="填空答案设置" class="form-item-enhanced">
+              <div class="blanks-section">
+                <div class="blanks-header">
+                  <h3>填空答案公式</h3>
+                  <p class="blanks-tip">系统已检测到 {{ blankCount }} 个填空位置，请为每个填空设置Python计算公式</p>
+                </div>
+                
+                <div v-if="blankCount === 0" class="no-blanks-tip">
+                  <el-alert
+                    title="未检测到填空"
+                    type="warning"
+                    description="请在题目内容中插入填空标记'______'，系统会自动检测并显示填空位置"
+                    show-icon
+                    :closable="false"
+                  />
+                </div>
+                
+                <div v-else class="blanks-container">
+                  <div v-for="(blank, index) in blanks" :key="index" class="blank-item">
+                    <div class="blank-header">
+                      <span class="blank-label">填空 {{ index + 1 }}</span>
+                    </div>
+                    
+                    <div class="formula-editor">
+                      <el-input
+                        v-model="blanks[index].formula"
+                        type="textarea"
+                        :rows="3"
+                        placeholder="输入Python计算公式，例如：0.5 * m * v**2"
+                        @input="updateAnswer"
+                        class="formula-input"
+                      />
+                      
+                      <div class="formula-tip">
+                        <p><i class="el-icon-info"></i> 提示：可以使用已定义的参数进行计算，支持Python数学运算</p>
+                        <p>可用参数：<code v-for="param in template.parameter_rules" :key="param.name" class="param-tag">{{ param.name }}</code></p>
+                      </div>
+                    </div>
+                    
+                    <div class="blank-preview" v-if="blanks[index].formula && previewData.parameters">
+                      <div class="preview-label">答案预览：</div>
+                      <div class="preview-content">
+                        <span v-if="answerResults[index]" class="answer-value">{{ answerResults[index] }}</span>
+                        <span v-else class="answer-error">公式计算错误或未填写完整，请检查公式语法或填写完全</span>
+                      </div>
+                    </div>
+                  </div>
+                  
+                  <div class="blanks-summary">
+                    <p><i class="el-icon-success"></i> 已检测到 {{ blankCount }} 个填空位置</p>
+                    <p>每个填空的答案会通过对应的Python公式计算得出，确保公式中使用的参数都已定义</p>
+                  </div>
+                </div>
+              </div>
+            </el-form-item>
+          </div>
+        </el-form>
+      </div>
+      
+      <!-- 右侧预览区 -->
+      <div class="preview-panel">
+        <div class="panel-header">
+          <i class="el-icon-view"></i>
+          <span>题目预览</span>
+        </div>
+        <div class="preview-panel-content">
+          <div class="preview-content">
+            <!-- 刷新预览按钮 -->
+            <div class="preview-actions">
+              <el-button type="primary" size="small" @click="refreshPreview">
+                <i class="el-icon-refresh"></i> 刷新预览
+              </el-button>
+              <span class="preview-tip">每次刷新会生成新的随机参数</span>
+            </div>
+            
+            <!-- 题目基本信息 -->
+            <div class="preview-meta">
+              <div class="meta-item">
+                <span class="meta-label">难度：</span>
+                <span class="meta-value">
+                  <el-rate
+                    v-model="template.difficulty"
+                    disabled
+                    :max="5"
+                    :texts="['简单', '较易', '中等', '较难', '困难']"
+                  />
+                </span>
+              </div>
+              <div v-if="selectedKnowledgeList.length > 0" class="meta-item">
+                <span class="meta-label">知识点：</span>
+                <span class="meta-value">
+                  <el-tag
+                    v-for="knowledge in selectedKnowledgeList"
+                    :key="knowledge.id"
+                    :type="getKnowledgeTagType(knowledge.level)"
+                    size="mini"
+                    class="knowledge-tag-preview"
+                  >
+                    {{ knowledge.name }}
+                  </el-tag>
+                </span>
+              </div>
+            </div>
+            
+            <!-- 参数预览 -->
+            <div v-if="template.parameter_rules.length > 0" class="parameters-preview">
+              <div class="preview-header">
+                <i class="el-icon-data-analysis"></i>
+                <span>当前参数值</span>
+              </div>
+              <div class="parameters-grid">
+                <div v-for="(value, key) in previewData.parameters" :key="key" class="parameter-item">
+                  <span class="param-name">{{ key }}</span>
+                  <span class="param-value">{{ value }}</span>
+                </div>
+              </div>
+            </div>
+            
+            <!-- 题目内容预览 -->
+            <div class="question-preview-section">
+              <div class="preview-header">
+                <i class="el-icon-tickets"></i>
+                <span>题目内容预览</span>
+              </div>
+              <div class="question-preview">
+                <div v-if="template.question_image" class="preview-image">
+                  <img :src="template.question_image" alt="题目配图">
+                </div>
+                <div v-if="template.template_content" v-html="renderPreviewContent()" class="preview-content-text"></div>
+                <div v-else class="preview-placeholder">
+                  <i class="el-icon-edit"></i>
+                  <p>请编辑题目内容</p>
+                </div>
+              </div>
+            </div>
+            
+            <!-- 答案预览 -->
+            <div v-if="blankCount > 0 && hasAnswers" class="answer-preview-section">
+              <div class="preview-header">
+                <i class="el-icon-s-check"></i>
+                <span>答案预览</span>
+              </div>
+              <div class="answer-preview">
+                <div v-for="(blank, index) in blanks" :key="index" class="answer-item">
+                  <span class="answer-label">填空 {{ index + 1 }}：</span>
+                  <span class="answer-value">
+                    <span v-if="answerResults[index]" class="answer-value-text">{{ answerResults[index] }}</span>
+                    <span v-else class="answer-error">计算错误</span>
+                  </span>
+                </div>
+              </div>
+            </div>
+            
+            <!-- 无答案提示 -->
+            <div v-if="blankCount > 0 && !hasAnswers" class="no-answer-tip">
+              <el-alert
+                title="请填写所有填空的计算公式"
+                type="warning"
+                description="已检测到填空位置，但尚未填写完整的计算公式"
+                show-icon
+                :closable="false"
+              />
+            </div>
+          </div>
+          
+          <div class="preview-footer">
+            <p class="preview-tip"><i class="el-icon-info"></i> 每次点击"刷新预览"按钮会生成新的随机参数值</p>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+    <!-- 公式编辑器弹窗 -->
+    <el-dialog 
+      :visible.sync="showFormulaDialog" 
+      title="插入公式" 
+      width="700px"
+      custom-class="formula-dialog"
+    >
+      <div class="formula-editor-container">
+        <div class="formula-input-section">
+          <div class="formula-tip">
+            <p><i class="el-icon-info"></i> 支持LaTeX格式的数学公式，例如：\frac{a}{b} 或 E=mc^2</p>
+            <p>在编辑器中公式将以LaTeX源码形式显示，预览时会自动渲染为数学公式</p>
+          </div>
+          
+          <el-tabs v-model="formulaTab" type="border-card" class="formula-tabs">
+            <el-tab-pane label="行内公式" name="inline">
+              <el-input
+                v-model="formulaText"
+                type="textarea"
+                :rows="2"
+                placeholder="行内公式，例如：x^2 + y^2 = z^2"
+                @keydown.ctrl.enter="insertInlineFormula"
+              />
+              <div class="formula-preview" v-if="formulaText">
+                <div class="preview-label">行内公式预览：</div>
+                <div class="preview-content" v-html="renderInlineFormulaPreview(formulaText)"></div>
+              </div>
+            </el-tab-pane>
+            <el-tab-pane label="块级公式（一行只展示公式）" name="block">
+              <el-input
+                v-model="formulaText"
+                type="textarea"
+                :rows="4"
+                placeholder="块级公式，例如：\sum_{i=1}^{n} i = \frac{n(n+1)}{2}"
+                @keydown.ctrl.enter="insertBlockFormula"
+              />
+              <div class="formula-preview" v-if="formulaText">
+                <div class="preview-label">块级公式预览：</div>
+                <div class="preview-content" v-html="renderBlockFormulaPreview(formulaText)"></div>
+              </div>
+            </el-tab-pane>
+          </el-tabs>
+          
+          <div class="formula-examples">
+            <h4>常用公式示例（点击插入）：</h4>
+            <div class="examples-grid">
+              <div class="example-item" @click="insertExample('\\frac{a}{b}')">分数 $\frac{a}{b}$</div>
+              <div class="example-item" @click="insertExample('x^{2} + y^{2} = z^{2}')">平方 $x^2 + y^2 = z^2$</div>
+              <div class="example-item" @click="insertExample('\\sqrt{x}')">平方根 $\sqrt{x}$</div>
+              <div class="example-item" @click="insertExample('\\sqrt[n]{x}')">n次方根 $\sqrt[n]{x}$</div>
+              <div class="example-item" @click="insertExample('\\alpha, \\beta, \\gamma')">希腊字母 $\alpha, \beta, \gamma$</div>
+              <div class="example-item" @click="insertExample('\\sum_{i=1}^{n} i')">求和 $\sum_{i=1}^{n} i$</div>
+              <div class="example-item" @click="insertExample('\\int_{a}^{b} f(x) dx')">积分 $\int_a^b f(x) dx$</div>
+              <div class="example-item" @click="insertExample('\\lim_{x \\to \\infty} f(x)')">极限 $\lim_{x \to \infty} f(x)$</div>
+              <div class="example-item" @click="insertExample('\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}')">矩阵 $\begin{pmatrix} a & b \\ c & d \end{pmatrix}$</div>
+              <div class="example-item" @click="insertExample('\\begin{cases} x + y = 1 \\\\ x - y = 0 \\end{cases}')">方程组 $\begin{cases} x + y = 1 \\ x - y = 0 \end{cases}$</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div slot="footer" class="dialog-footer">
+        <el-button @click="showFormulaDialog = false">取消</el-button>
+        <el-button type="success" @click="insertInlineFormula">插入行内公式</el-button>
+        <el-button type="warning" @click="insertBlockFormula">插入块级公式</el-button>
+      </div>
+    </el-dialog>
+    
+    <!-- 快速公式选择弹窗 -->
+    <el-dialog 
+      :visible.sync="showQuickFormulaDialog" 
+      title="快速插入常用公式" 
+      width="600px"
+    >
+      <div class="quick-formula-container">
+        <el-tabs v-model="quickFormulaTab">
+          <el-tab-pane label="代数" name="algebra">
+            <div class="formula-category">
+              <h4>代数公式</h4>
+              <div class="formula-list">
+                <div class="formula-item" @click="insertQuickFormula('$\\frac{a}{b}$')">分数 $\frac{a}{b}$</div>
+                <div class="formula-item" @click="insertQuickFormula('$a^{n}$')">指数 $a^n$</div>
+                <div class="formula-item" @click="insertQuickFormula('$\\sqrt{x}$')">平方根 $\sqrt{x}$</div>
+                <div class="formula-item" @click="insertQuickFormula('$\\sqrt[n]{x}$')">n次方根 $\sqrt[n]{x}$</div>
+              </div>
+            </div>
+          </el-tab-pane>
+          <el-tab-pane label="几何" name="geometry">
+            <div class="formula-category">
+              <h4>几何公式</h4>
+              <div class="formula-list">
+                <div class="formula-item" @click="insertQuickFormula('$\\pi r^{2}$')">圆面积 $\pi r^2$</div>
+                <div class="formula-item" @click="insertQuickFormula('$2\\pi r$')">圆周长 $2\pi r$</div>
+                <div class="formula-item" @click="insertQuickFormula('$\\frac{1}{2}bh$')">三角形面积 $\frac{1}{2}bh$</div>
+                <div class="formula-item" @click="insertQuickFormula('$a^{2} + b^{2} = c^{2}$')">勾股定理 $a^2 + b^2 = c^2$</div>
+              </div>
+            </div>
+          </el-tab-pane>
+          <el-tab-pane label="微积分" name="calculus">
+            <div class="formula-category">
+              <h4>微积分公式</h4>
+              <div class="formula-list">
+                <div class="formula-item" @click="insertQuickFormula('$\\frac{dy}{dx}$')">导数 $\frac{dy}{dx}$</div>
+                <div class="formula-item" @click="insertQuickFormula('$\\int f(x) dx$')">积分 $\int f(x) dx$</div>
+                <div class="formula-item" @click="insertQuickFormula('$\\lim_{x \\to a} f(x)$')">极限 $\lim_{x \to a} f(x)$</div>
+                <div class="formula-item" @click="insertQuickFormula('$\\sum_{i=1}^{n} i$')">求和 $\sum_{i=1}^{n} i$</div>
+              </div>
+            </div>
+          </el-tab-pane>
+        </el-tabs>
+      </div>
+      <div slot="footer" class="dialog-footer">
+        <el-button @click="showQuickFormulaDialog = false">关闭</el-button>
+      </div>
+    </el-dialog>
+  </div>
+</template>
+
+<script>
+import { Editor, Toolbar } from '@wangeditor/editor-for-vue'
+import katex from 'katex';
+import 'katex/dist/katex.min.css';
+
+// 导入知识点API
+import { 
+  getAllKnowledgePoints,
+  getKnowledgePointsFlat3
+} from '@/api/knowledge';
+
+export default {
+  name: 'RandomFillBlankEdit',
+  components: {
+    Editor,
+    Toolbar
+  },
+  data() {
+    return {
+      // 加载状态
+      loading: true,
+      saving: false,
+      
+      // 模板ID
+      templateId: null,
+      
+      // 知识点树形数据
+      knowledgeTreeData: [],
+      knowledgeTreeProps: {
+        children: 'children',
+        label: 'name',
+        disabled: 'disabled'
+      },
+      // 知识点搜索关键词
+      knowledgeSearchKeyword: '',
+      knowledgeTreeFilter: '',
+      // 知识点加载状态
+      knowledgeLoading: false,
+      // 知识选择弹窗显示
+      knowledgeSelectVisible: false,
+      // 已选知识点ID数组
+      selectedKnowledgeIds: [],
+      // 已选知识点列表
+      selectedKnowledgeList: [],
+      // 所有知识点的扁平列表（用于搜索）
+      knowledgeFlatList: [],
+      // 搜索过滤后的知识点选项
+      filteredKnowledgeOptions: [],
+      // 树形选择器选中的节点
+      treeCheckedNodes: [],
+      
+      // 题目模板数据
+      template: {
+        template_content: '',
+        parameter_rules: [],
+        correct_answer_formula: '',
+        difficulty: 3,
+        knowledge_ids: [],
+        knowledge_names: [],
+        question_image: '',
+        remark: '',
+        create_time: new Date()
+      },
+      
+      // 填空答案设置
+      blanks: [],
+      
+      // 预览数据
+      previewData: {
+        parameters: {},
+        answerResults: []
+      },
+      
+      // 计算结果
+      answerResults: [],
+      
+      // 编辑器相关
+      editorRef: null,
+      mode: 'default',
+      
+      // 公式编辑器相关
+      showFormulaDialog: false,
+      showQuickFormulaDialog: false,
+      formulaText: '',
+      formulaTab: 'inline', // normal, inline, block
+      quickFormulaTab: 'algebra',
+      
+      // 编辑器配置
+      editorConfig: {
+        placeholder: '请输入题目内容，使用"插入参数"按钮添加参数占位符，使用"插入填空"按钮添加填空题的空缺部分...',
+        MENU_CONF: {
+          // 上传图片配置
+          uploadImage: {
+            server: '/api/upload',
+            fieldName: 'image',
+            maxFileSize: 2 * 1024 * 1024, // 2M
+            allowedFileTypes: ['image/*'],
+            onSuccess(file, res) {
+              console.log(`${file.name} 上传成功`, res)
+            },
+            onFailed(file, res) {
+              console.log(`${file.name} 上传失败`, res)
+            },
+            onError(file, err, res) {
+              console.log(`${file.name} 上传出错`, err, res)
+            },
+          }
+        }
+      },
+      
+      // 工具栏配置
+      toolbarConfig: {
+        toolbarKeys: [
+          'headerSelect',
+          '|',
+          'bold',
+          'italic',
+          'underline',
+          'through',
+          '|',
+          'color',
+          'bgColor',
+          '|',
+          'fontSize',
+          'fontFamily',
+          'lineHeight',
+          '|',
+          'bulletedList',
+          'numberedList',
+          'todo',
+          '|',
+          'emotion',
+          'insertLink',
+          'insertImage',
+          'insertTable',
+          'codeBlock',
+          'divider',
+          '|',
+          'undo',
+          'redo',
+          '|',
+          'fullScreen'
+        ]
+      }
+    };
+  },
+  computed: {
+    // 计算知识点的显示标签
+    getKnowledgeDisplayLabel() {
+      return (knowledge) => {
+        if (!knowledge) return '';
+        let label = knowledge.name;
+        if (knowledge.level) {
+          label += ` (${knowledge.level}级)`;
+        }
+        if (knowledge.parent_name) {
+          label = `${knowledge.parent_name} / ${label}`;
+        }
+        return label;
+      };
+    },
+    // 计算填空数量
+    blankCount() {
+      if (!this.template.template_content) return 0;
+      // 统计"______"的数量
+      const blankMatches = this.template.template_content.match(/_{6}/g);
+      return blankMatches ? blankMatches.length : 0;
+    },
+    // 检查是否有答案
+    hasAnswers() {
+      if (this.blankCount === 0) return false;
+      return this.blanks.length > 0 && this.blanks.every(blank => blank.formula && blank.formula.trim());
+    }
+  },
+  watch: {
+    // 监听已选知识点ID变化
+    selectedKnowledgeIds(newVal) {
+      // 更新模板中的知识点ID
+      this.template.knowledge_ids = newVal;
+      
+      // 更新已选知识点列表
+      this.updateSelectedKnowledgeList();
+      
+      // 限制最多选择5个
+      if (newVal.length > 5) {
+        this.$message.warning('最多只能选择5个知识点');
+        this.selectedKnowledgeIds = newVal.slice(0, 5);
+        // 更新树形选择器的选中状态
+        this.updateTreeCheckedNodes();
+      }
+    },
+    
+    knowledgeTreeFilter(val) {
+      if (this.$refs.knowledgeTree) {
+        this.$refs.knowledgeTree.filter(val);
+      }
+    },
+    
+    // 监听题目内容变化，自动检测填空位置
+    'template.template_content': function() {
+      this.updateBlanksFromContent();
+    },
+    
+    // 监听参数规则变化，重新生成预览
+    'template.parameter_rules': {
+      handler() {
+        this.generateRandomParameters();
+        this.calculateAnswers();
+      },
+      deep: true
+    },
+    
+    // 监听填空公式变化
+    'blanks': {
+      handler() {
+        this.calculateAnswers();
+        this.updateAnswer();
+      },
+      deep: true
+    }
+  },
+  mounted() {
+    // 从路由获取模板ID
+    this.templateId = this.$route.query.id;
+    
+    if (!this.templateId) {
+      this.$message.error('未指定要编辑的模板ID');
+      this.$router.push('/manage/view-blank-random');
+      return;
+    }
+    
+    // 加载知识点数据
+    this.fetchKnowledgeData();
+    
+    // 加载模板数据
+    this.loadTemplateData();
+  },
+  
+  methods: {
+    // 获取用户ID
+    getUserId() {
+      if (this.$store && this.$store.state.User && this.$store.state.User.uid) {
+        return this.$store.state.User.uid;
+      }
+      
+      if (localStorage.getItem('user_id')) {
+        return localStorage.getItem('user_id');
+      }
+      
+      if (sessionStorage.getItem('user_id')) {
+        return sessionStorage.getItem('user_id');
+      }
+      
+      return null;
+    },
+    
+    // 加载模板数据
+    async loadTemplateData() {
+      this.loading = true;
+      
+      try {
+        const userId = this.getUserId();
+        
+        const response = await this.$axios.get(`/blank-random/detail/${this.templateId}`, {
+          params: { uid: userId }
+        });
+        
+        const template = response.data;
+        
+        // 填充表单数据
+        this.template = {
+          title: template.title || '',
+          template_content: template.template_content,
+          parameter_rules: template.parameter_rules,
+          correct_answer_formula: template.correct_answer_formula,
+          difficulty: template.difficulty,
+          knowledge_ids: template.knowledge_ids ? template.knowledge_ids.split(',').map(id => parseInt(id)) : [],
+          knowledge_names: template.knowledge_names || '',
+          question_image: template.question_image || '',
+          remark: template.remark || '',
+          create_time: new Date(template.created_at)
+        };
+        
+        // 设置已选知识点
+        this.selectedKnowledgeIds = this.template.knowledge_ids;
+        this.updateSelectedKnowledgeList();
+        
+        // 初始化填空数据
+        this.updateBlanksFromContent();
+        
+        // 初始生成预览
+        setTimeout(() => {
+          this.generateRandomParameters();
+        }, 100);
+        
+      } catch (error) {
+        console.error('加载模板数据失败:', error);
+        
+        if (error.response && error.response.status === 404) {
+          this.$message.error('模板不存在或已被删除');
+        } else if (error.response && error.response.status === 403) {
+          this.$message.error('您没有权限编辑此模板');
+        } else {
+          this.$message.error('加载模板数据失败，请检查网络连接');
+        }
+        
+        this.$router.push('/manage/view-blank-random');
+      } finally {
+        this.loading = false;
+      }
+    },
+    
+    // 加载知识点数据
+    async fetchKnowledgeData() {
+      this.knowledgeLoading = true;
+      try {
+        // 获取树形知识点数据
+        const response = await getAllKnowledgePoints();
+        this.knowledgeTreeData = response.data || [];
+        
+        // 获取扁平知识点数据用于搜索
+        const flatResponse = await getKnowledgePointsFlat3();
+        this.knowledgeFlatList = flatResponse.data || [];
+        
+        // 为扁平列表中的每个知识点添加父级路径信息
+        this.knowledgeFlatList.forEach(item => {
+          this.addParentPathToItem(item);
+        });
+        
+        // 初始化过滤选项
+        this.filteredKnowledgeOptions = [...this.knowledgeFlatList];
+        
+        console.log('知识点数据加载成功');
+      } catch (error) {
+        console.error('加载知识点数据失败:', error);
+        this.$message.error('加载知识点数据失败');
+      } finally {
+        this.knowledgeLoading = false;
+      }
+    },
+
+    // 为知识点添加父级路径信息
+    addParentPathToItem(item) {
+      if (!item || !item.parent_id) {
+        item.parent_name = null;
+        item.full_path = item.name;
+        return;
+      }
+      
+      // 查找父级知识点
+      const findParent = (id) => {
+        return this.knowledgeFlatList.find(k => k.id === id);
+      };
+      
+      const parent = findParent(item.parent_id);
+      if (parent) {
+        item.parent_name = parent.name;
+        item.full_path = `${parent.name} / ${item.name}`;
+      } else {
+        item.parent_name = null;
+        item.full_path = item.name;
+      }
+    },
+    
+    // 搜索知识点
+    searchKnowledge(query) {
+      this.knowledgeSearchKeyword = query;
+      if (query) {
+        this.filteredKnowledgeOptions = this.knowledgeFlatList.filter(item => {
+          return item.name.toLowerCase().includes(query.toLowerCase()) ||
+                 (item.full_path && item.full_path.toLowerCase().includes(query.toLowerCase())) ||
+                 (item.description && item.description.toLowerCase().includes(query.toLowerCase()));
+        });
+      } else {
+        this.filteredKnowledgeOptions = [...this.knowledgeFlatList];
+      }
+    },
+    
+    // 更新已选知识点列表
+    updateSelectedKnowledgeList() {
+      this.selectedKnowledgeList = this.knowledgeFlatList.filter(item => 
+        this.selectedKnowledgeIds.includes(item.id)
+      );
+      
+      // 更新模板中的知识点名称
+      this.template.knowledge_names = this.selectedKnowledgeList.map(item => item.name);
+    },
+    
+    // 获取知识点的标签类型
+    getKnowledgeTagType(level) {
+      switch(level) {
+        case 1: return 'primary';
+        case 2: return 'success';
+        case 3: return 'warning';
+        default: return 'info';
+      }
+    },
+    
+    // 删除已选知识点
+    removeKnowledge(knowledgeId) {
+      const index = this.selectedKnowledgeIds.indexOf(knowledgeId);
+      if (index > -1) {
+        this.selectedKnowledgeIds.splice(index, 1);
+        
+        // 更新树形选择器的选中状态
+        this.updateTreeCheckedNodes();
+      }
+    },
+    
+    // 清空知识点选择
+    handleKnowledgeClear() {
+      this.selectedKnowledgeIds = [];
+      this.updateTreeCheckedNodes();
+    },
+    
+    // 更新树形选择器的选中状态
+    updateTreeCheckedNodes() {
+      if (this.$refs.knowledgeTree) {
+        this.$refs.knowledgeTree.setCheckedKeys(this.selectedKnowledgeIds);
+      }
+    },
+    
+    // 树形节点过滤
+    filterKnowledgeNode(value, data) {
+      if (!value) return true;
+      return data.name.toLowerCase().includes(value.toLowerCase()) ||
+             (data.description && data.description.toLowerCase().includes(value.toLowerCase()));
+    },
+    
+    // 树形选择器选中变化
+    handleTreeCheck(data, checkedInfo) {
+      // 获取当前选中的所有节点
+      const checkedNodes = checkedInfo.checkedNodes || [];
+      const checkedKeys = checkedNodes.map(node => node.id);
+      
+      // 更新选中的知识点ID
+      this.selectedKnowledgeIds = [...new Set(checkedKeys)];
+    },
+    
+    // 编辑器创建回调
+    handleCreated(editor) {
+      this.editorRef = editor;
+      console.log('Editor created:', editor);
+    },
+    
+    // 编辑器内容变化回调
+    handleChange(editor) {
+      console.log('Content changed:', editor.getHtml());
+    },
+    
+    // 初始化填空数组
+    initializeBlanks() {
+      this.updateBlanksFromContent();
+    },
+    
+    // 从内容更新填空数组
+    updateBlanksFromContent() {
+      const blankCount = this.blankCount;
+      
+      if (blankCount === 0) {
+        this.blanks = [];
+        return;
+      }
+      
+      // 获取已有的答案公式
+      const answerFormulas = this.template.correct_answer_formula;
+      let formulaList = [];
+      
+      if (typeof answerFormulas === 'string') {
+        try {
+          formulaList = JSON.parse(answerFormulas);
+        } catch (e) {
+          formulaList = [];
+        }
+      } else if (Array.isArray(answerFormulas)) {
+        formulaList = answerFormulas;
+      }
+      
+      // 如果现有的填空数量与检测到的数量不一致，重新初始化
+      if (this.blanks.length !== blankCount) {
+        const newBlanks = [];
+        for (let i = 0; i < blankCount; i++) {
+          // 保留原有的答案公式，如果有的话
+          const existingFormula = i < formulaList.length ? formulaList[i] : '';
+          newBlanks.push({
+            formula: existingFormula
+          });
+        }
+        this.blanks = newBlanks;
+      }
+      
+      // 更新答案
+      this.updateAnswer();
+    },
+    
+    // 生成随机参数
+    generateRandomParameters() {
+      const parameters = {};
+      this.template.parameter_rules.forEach(rule => {
+        if (rule.name && rule.min !== undefined && rule.max !== undefined) {
+          // 根据步长生成随机值
+          const steps = Math.floor((rule.max - rule.min) / rule.step) + 1;
+          const randomStep = Math.floor(Math.random() * steps);
+          const value = rule.min + randomStep * rule.step;
+          // 保留2位小数
+          parameters[rule.name] = Math.round(value * 100) / 100;
+        }
+      });
+      this.previewData.parameters = parameters;
+      
+      // 重新计算答案
+      this.calculateAnswers();
+    },
+    
+    // 计算所有填空答案
+    calculateAnswers() {
+      if (this.blankCount === 0 || !this.hasAnswers) {
+        this.answerResults = [];
+        return;
+      }
+      
+      const results = [];
+      this.blanks.forEach(blank => {
+        if (blank.formula && blank.formula.trim()) {
+          try {
+            // 创建安全的计算函数
+            const paramNames = Object.keys(this.previewData.parameters);
+            const paramValues = Object.values(this.previewData.parameters);
+            
+            // 导入math库
+            const mathCode = `const math = Math;`;
+            const funcCode = `return ${blank.formula}`;
+            
+            // 使用Function构造函数避免eval的安全问题
+            const func = new Function(...paramNames, mathCode + funcCode);
+            const result = func(...paramValues);
+            
+            // 格式化结果
+            results.push(typeof result === 'number' ? 
+              result.toFixed(2) : String(result));
+          } catch (error) {
+            console.error('Formula calculation error:', error);
+            results.push(null);
+          }
+        } else {
+          results.push(null);
+        }
+      });
+      
+      this.answerResults = results;
+    },
+    
+    // 刷新预览
+    refreshPreview() {
+      this.generateRandomParameters();
+      this.$message.success('预览已刷新，生成新的随机参数');
+    },
+    
+    // 保存修改
+    async handleSave() {
+      try {
+        // 验证表单数据
+        if (!this.template.template_content || this.template.template_content.trim() === '') {
+          this.$message.error('题目内容不能为空');
+          return;
+        }
+        
+        if (this.blankCount === 0) {
+          this.$message.error('请至少添加一个填空位置（使用"______"）');
+          return;
+        }
+        
+        // 验证参数规则
+        if (!this.template.parameter_rules || this.template.parameter_rules.length === 0) {
+          this.$message.error('请至少添加一个参数规则');
+          return;
+        }
+        
+        // 验证参数名称是否有效
+        const invalidParams = this.template.parameter_rules.filter(
+          rule => !rule.name || !/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(rule.name)
+        );
+        if (invalidParams.length > 0) {
+          this.$message.error('参数名称必须是有效的变量名（字母、数字、下划线，且以字母或下划线开头）');
+          return;
+        }
+        
+        // 验证参数值范围
+        for (const rule of this.template.parameter_rules) {
+          if (rule.min > rule.max) {
+            this.$message.error(`参数 "${rule.name}" 的最小值不能大于最大值`);
+            return;
+          }
+          if (rule.step <= 0) {
+            this.$message.error(`参数 "${rule.name}" 的步长必须大于0`);
+            return;
+          }
+        }
+        
+        // 验证模板内容中的参数占位符
+        const paramNames = this.template.parameter_rules.map(rule => rule.name);
+        for (const paramName of paramNames) {
+          if (!this.template.template_content.includes(`{{${paramName}}}`)) {
+            this.$message.error(`模板内容中未找到参数 "${paramName}" 的占位符（使用 {{${paramName}}} 格式）`);
+            return;
+          }
+        }
+        
+        // 验证所有填空都有答案公式
+        if (!this.hasAnswers) {
+          this.$message.error('请填写所有填空的计算公式');
+          return;
+        }
+        
+        // 验证所有答案公式都能正确计算
+        if (this.answerResults.some(result => result === null)) {
+          this.$message.error('部分公式计算有误，请检查公式语法');
+          return;
+        }
+        
+        // 验证公式中使用的参数是否都在参数规则中定义
+        const paramNameSet = new Set(paramNames);
+        const functionNames = new Set(['sqrt', 'sin', 'cos', 'tan', 'log', 'log10', 'exp', 'abs', 'pow', 'round', 'int', 'float']);
+        const mathConstants = new Set(['pi', 'e']);
+        
+        for (const blank of this.blanks) {
+          if (blank.formula) {
+            // 提取公式中的变量名
+            const variablePattern = /[a-zA-Z_][a-zA-Z0-9_]*/g;
+            const matches = blank.formula.match(variablePattern) || [];
+            
+            for (const variable of matches) {
+              if (!paramNameSet.has(variable) && !functionNames.has(variable) && !mathConstants.has(variable)) {
+                this.$message.error(`公式 "${blank.formula}" 中使用了未定义的参数 "${variable}"`);
+                return;
+              }
+            }
+          }
+        }
+        
+        // 构建答案公式数组
+        const answerFormulas = this.blanks.map(blank => blank.formula);
+        
+        // 构建提交数据
+        const submitData = {
+          template_content: this.template.template_content,
+          parameter_rules: this.template.parameter_rules,
+          correct_answer_formula: answerFormulas,
+          difficulty: this.template.difficulty || 3,
+          knowledge_ids: this.selectedKnowledgeIds,
+          knowledge_names: this.template.knowledge_names || [],
+          question_image: this.template.question_image || '',
+          remark: this.template.remark || '',
+          title: this.template.title || ''
+        };
+        
+        console.log('提交数据:', submitData);
+        
+        // 从存储中获取用户ID
+        const userId = this.getUserId();
+        
+        if (!userId) {
+          this.$message.error('用户ID不存在，请重新登录');
+          this.$router.push('/login');
+          return;
+        }
+        
+        this.saving = true;
+        
+        // 调用后端API更新模板
+        const response = await this.$axios.put(`/blank-random/update/${this.templateId}`, submitData, {
+          params: { uid: userId }
+        });
+        
+        this.$message.success('随机参数填空题模板更新成功');
+        this.$notify({
+          title: '更新成功',
+          message: `模板 "${submitData.title || '未命名模板'}" 已成功更新`,
+          type: 'success',
+          duration: 3000
+        });
+        
+        // 更新成功后，返回列表页
+        setTimeout(() => {
+          this.$router.push('/manage/view-blank-random');
+        }, 1500);
+        
+      } catch (error) {
+        console.error('更新模板失败:', error);
+        
+        if (error.response) {
+          const errorData = error.response.data;
+          const errorMessage = errorData.detail || '更新失败';
+          const errorCode = errorData.code || '';
+          
+          // 根据错误代码显示更具体的错误信息
+          let userFriendlyMessage = errorMessage;
+          
+          switch (errorCode) {
+            case 'user_id_required':
+              userFriendlyMessage = '用户ID不能为空，请重新登录';
+              break;
+            case 'user_not_found':
+              userFriendlyMessage = '用户不存在，请重新登录';
+              break;
+            case 'permission_denied':
+              userFriendlyMessage = '您没有权限修改此模板';
+              break;
+            case 'parameter_rules_required':
+              userFriendlyMessage = '至少需要一个参数规则';
+              break;
+            case 'duplicate_parameter_name':
+              userFriendlyMessage = '参数名称不能重复';
+              break;
+            case 'invalid_parameter_name':
+              userFriendlyMessage = '参数名称必须是有效的变量名（字母、数字、下划线，且以字母或下划线开头）';
+              break;
+            case 'parameter_placeholder_missing':
+              userFriendlyMessage = '模板内容中缺少参数占位符，请确保模板中包含所有参数的 {{参数名}} 占位符';
+              break;
+            case 'no_blank_found':
+              userFriendlyMessage = '题目内容中未检测到填空位置（使用______表示填空）';
+              break;
+            case 'blank_formula_mismatch':
+              userFriendlyMessage = '填空数量与公式数量不一致';
+              break;
+            case 'undefined_parameter':
+              userFriendlyMessage = '公式中使用了未定义的参数';
+              break;
+            case 'knowledge_not_found':
+              userFriendlyMessage = '部分知识点ID不存在';
+              break;
+            case 'invalid_difficulty':
+              userFriendlyMessage = '难度值必须在1-5之间';
+              break;
+          }
+          
+          this.$message.error(`更新失败: ${userFriendlyMessage}`);
+          
+          // 如果是权限或登录相关错误，跳转到登录页
+          if (['user_id_required', 'user_not_found', 'permission_denied'].includes(errorCode)) {
+            setTimeout(() => {
+              this.$router.push('/login');
+            }, 2000);
+          }
+        } else if (error.request) {
+          this.$message.error('网络错误，请检查网络连接');
+        } else {
+          this.$message.error(`请求配置错误: ${error.message}`);
+        }
+      } finally {
+        this.saving = false;
+      }
+    },
+    
+    // 返回列表
+    handleBack() {
+      this.$confirm('确定要返回列表吗？已修改的内容将丢失。', '确认返回', {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }).then(() => {
+        this.$router.push('/manage/view-blank-random');
+      }).catch(() => {});
+    },
+    
+    // 参数设置方法
+    addParameter() {
+      this.template.parameter_rules.push({
+        name: `param${this.template.parameter_rules.length + 1}`,
+        min: 0,
+        max: 10,
+        step: 1
+      });
+    },
+    
+    removeParameter(index) {
+      this.template.parameter_rules.splice(index, 1);
+    },
+    
+    // 验证参数名称
+    validateParameterName(rule, index) {
+      if (!rule.name || !/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(rule.name)) {
+        this.$message.error(`参数"${rule.name}"必须是有效的变量名（字母、数字、下划线，且以字母或下划线开头）`);
+        
+        // 恢复为默认名称
+        this.$set(this.template.parameter_rules, index, {
+          ...rule,
+          name: `param${index + 1}`
+        });
+      }
+    },
+    
+    // 验证参数范围
+    validateParamRange(param) {
+      if (param.min > param.max) {
+        this.$message.warning('最小值不能大于最大值');
+        param.max = param.min;
+      }
+    },
+    
+    // 插入参数占位符
+    insertParameter() {
+      if (this.template.parameter_rules.length > 0) {
+        // 如果有定义的参数，显示参数列表让用户选择
+        const paramNames = this.template.parameter_rules.map(rule => rule.name).filter(name => name);
+        
+        this.$prompt('请输入参数名', '插入参数', {
+          confirmButtonText: '确定',
+          cancelButtonText: '取消',
+          inputValue: paramNames[0],
+          inputPlaceholder: '请输入参数名',
+          inputValidator: (value) => {
+            if (!value) return '参数名不能为空';
+            if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(value)) {
+              return '参数名必须是有效的变量名（字母、数字、下划线，且以字母或下划线开头）';
+            }
+            return true;
+          }
+        }).then(({ value }) => {
+          if (value) {
+            this.insertText(`{{${value}}}`);
+          }
+        }).catch(() => {
+          // 用户取消
+        });
+      } else {
+        // 如果没有定义参数，提示先添加参数
+        this.$message.warning('请先添加参数规则');
+      }
+    },
+    
+    // 插入填空
+    insertBlank() {
+      this.insertText('______');
+    },
+    
+    // 插入文本
+    insertText(text) {
+      if (this.editorRef) {
+        this.editorRef.focus();
+        this.editorRef.insertText(text);
+      } else {
+        this.$message.warning('编辑器未初始化');
+      }
+    },
+    
+    // 显示公式编辑器
+    showFormulaEditor() {
+      this.formulaText = '';
+      this.formulaTab = 'inline';
+      this.showFormulaDialog = true;
+    },
+    
+    // 显示快速公式选择
+    showQuickFormula() {
+      this.showQuickFormulaDialog = true;
+    },
+    
+    // 插入快速公式
+    insertQuickFormula(formula) {
+      this.insertText(formula);
+      this.showQuickFormulaDialog = false;
+    },
+    
+    // 插入行内公式
+    insertInlineFormula() {
+      if (!this.formulaText.trim()) {
+        this.$message.warning('请输入公式内容');
+        return;
+      }
+      
+      this.insertText(`$${this.formulaText}$`);
+      this.showFormulaDialog = false;
+      this.formulaText = '';
+    },
+    
+    // 插入块级公式
+    insertBlockFormula() {
+      if (!this.formulaText.trim()) {
+        this.$message.warning('请输入公式内容');
+        return;
+      }
+      
+      this.insertText(`\n$$${this.formulaText}$$\n`);
+      this.showFormulaDialog = false;
+      this.formulaText = '';
+    },
+    
+    // 插入公式示例
+    insertExample(example) {
+      this.formulaText = example;
+    },
+    
+    // 更新答案
+    updateAnswer() {
+      // 构建答案公式数组
+      const answerFormulas = this.blanks.map(blank => blank.formula);
+      this.template.correct_answer_formula = JSON.stringify(answerFormulas);
+      
+      // 重新计算答案
+      this.calculateAnswers();
+    },
+    
+    // 渲染预览内容
+    renderPreviewContent() {
+      if (!this.template.template_content) return '';
+      
+      let content = this.template.template_content;
+      
+      // 处理换行符
+      content = content.replace(/\\n/g, '<br>');
+      
+      // 替换参数占位符
+      if (this.previewData.parameters) {
+        // 先处理所有已定义的参数
+        this.template.parameter_rules.forEach(rule => {
+          if (rule.name && this.previewData.parameters[rule.name] !== undefined) {
+            const regex = new RegExp(`\\{\\{${rule.name}\\}\\}`, 'g');
+            content = content.replace(regex, `<span class="param-value">${this.previewData.parameters[rule.name]}</span>`);
+          }
+        });
+        
+        // 再处理剩余的未定义参数占位符（显示为红色提示）
+        content = content.replace(/\{\{(\w+)\}\}/g, (match, paramName) => {
+          return `<span class="param-error">[未定义参数: ${paramName}]</span>`;
+        });
+      } else {
+        // 没有参数时，直接显示占位符格式
+        content = content.replace(/\{\{(\w+)\}\}/g, '<span class="param-placeholder">$&</span>');
+      }
+      
+      // 处理块级公式：$$...$$
+      content = content.replace(/\$\$([^$]+)\$\$/g, (match, formula) => {
+        try {
+          return katex.renderToString(formula, {
+            throwOnError: false,
+            displayMode: true
+          });
+        } catch (e) {
+          console.error('块级公式渲染错误:', e);
+          return `<span class="formula-error">\$\
+$${formula}\$\$</span>`;
+        }
+      });
+      // 处理行内公式：$...$
+      content = content.replace(/\$([^$]+)\$/g, (match, formula) => {
+        try {
+          return katex.renderToString(formula, {
+            throwOnError: false,
+            displayMode: false
+          });
+        } catch (e) {
+          console.error('行内公式渲染错误:', e);
+          return `<span class="formula-error">\$${formula}\$</span>`;
+        }
+      });
+      
+      // 高亮填空位置
+      content = content.replace(/_{6}/g, '<span class="blank-highlight">______</span>');
+      
+      return content;
+    },
+    
+    // 渲染行内公式预览
+    renderInlineFormulaPreview(formula) {
+      try {
+        return katex.renderToString(formula, {
+          throwOnError: false,
+          displayMode: false
+        });
+      } catch (e) {
+        console.error('行内公式预览渲染错误:', e);
+        return `<span class="formula-error">\$${formula}\$</span>`;
+      }
+    },
+    
+    // 渲染块级公式预览
+    renderBlockFormulaPreview(formula) {
+      try {
+        return katex.renderToString(formula, {
+          throwOnError: false,
+          displayMode: true
+        });
+      } catch (e) {
+        console.error('块级公式预览渲染错误:', e);
+        return `<span class="formula-error">\$\$${formula}\$\$</span>`;
+      }
+    },
+    
+    // 图片上传方法
+    beforeImageUpload(file) {
+      const isImage = file.type.startsWith('image/');
+      const isLt2M = file.size / 1024 / 1024 < 2;
+      
+      if (!isImage) {
+        this.$message.error('只能上传图片文件!');
+      }
+      if (!isLt2M) {
+        this.$message.error('上传图片大小不能超过 2MB!');
+      }
+      return isImage && isLt2M;
+    },
+    
+    handleImageSuccess(response, file) {
+      // 模拟上传成功，返回图片URL
+      const imageUrl = response && response.url ? response.url : 
+        URL.createObjectURL(file.raw);
+      this.template.question_image = imageUrl;
+      this.$message.success('图片上传成功');
+    },
+    
+    handleImageError(error) {
+      console.error('Image upload error:', error);
+      this.$message.error('图片上传失败');
+    },
+    
+    handleImageRemove() {
+      this.template.question_image = '';
+      this.$message.success('图片已移除');
+    }
+  },
+  
+  // 组件销毁前销毁编辑器
+  beforeDestroy() {
+    if (this.editorRef) {
+      this.editorRef.destroy();
+      this.editorRef = null;
+    }
+  }
+};
+</script>
+
+<style scoped>
+@import '@wangeditor/editor/dist/css/style.css';
+
+.random-question-container {
+  padding: 20px;
+  background-color: #f5f7fa;
+  min-height: 100vh;
+  font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  padding: 20px;
+  background: white;
+  border-radius: 8px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
+}
+
+.header h1 {
+  font-size: 24px;
+  color: #303133;
+  margin: 0;
+  font-weight: 600;
+}
+
+.actions {
+  display: flex;
+  gap: 10px;
+}
+
+.loading-container {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 400px;
+  background: white;
+  border-radius: 8px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
+}
+
+.loading-content {
+  text-align: center;
+}
+
+.loading-content i {
+  font-size: 40px;
+  color: #409EFF;
+  margin-bottom: 16px;
+  animation: rotate 2s linear infinite;
+}
+
+.loading-content p {
+  color: #606266;
+  font-size: 16px;
+}
+
+@keyframes rotate {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.editor-layout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  height: auto;
+}
+
+.properties-panel,
+.editor-area,
+.preview-panel {
+  background: white;
+  border-radius: 8px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  margin-bottom: 20px;
+}
+
+.panel-header {
+  padding: 18px 20px;
+  background: linear-gradient(135deg, #409EFF 0%, #337ecc 100%);
+  color: white;
+  font-size: 16px;
+  font-weight: bold;
+  display: flex;
+  align-items: center;
+  border-radius: 8px 8px 0 0;
+}
+
+.panel-header i {
+  margin-right: 8px;
+  font-size: 18px;
+}
+
+.properties-panel {
+  flex: 1 1 320px;
+  min-width: 300px;
+}
+
+.editor-area {
+  flex: 2 1 600px;
+  min-width: 500px;
+}
+
+.preview-panel {
+  flex: 1 1 400px;
+  min-width: 350px;
+}
+
+.preview-panel-content {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.el-form {
+  padding: 20px;
+  flex: 1;
+  overflow-y: auto;
+}
+
+.form-item-enhanced {
+  margin-bottom: 25px;
+}
+
+.form-item-enhanced >>> .el-form-item__label {
+  font-weight: 600;
+  color: #606266;
+  padding-bottom: 8px;
+  font-size: 14px;
+}
+
+/* 参数设置样式 */
+.parameter-settings {
+  margin-top: 0;
+  margin-bottom: 25px;
+  padding: 20px;
+  background-color: #f8f9fa;
+  border-radius: 8px;
+  border: 1px solid #ebeef5;
+}
+
+.parameter-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 15px;
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.parameter-header h3 {
+  margin: 0;
+  font-size: 16px;
+  color: #303133;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.parameter-header h3 i {
+  color: #409EFF;
+}
+
+.usage-tip {
+  margin-top: 20px;
+  padding: 15px;
+  background-color: #ecf5ff;
+  border-radius: 6px;
+  font-size: 13px;
+  color: #606266;
+  border-left: 4px solid #409EFF;
+}
+
+.usage-tip p {
+  margin: 5px 0;
+}
+
+.usage-tip code {
+  background-color: #f1f1f1;
+  padding: 2px 6px;
+  border-radius: 3px;
+  font-family: monospace;
+  color: #e83e8c;
+}
+
+.empty-tip {
+  margin: 20px 0;
+  text-align: center;
+}
+
+.parameter-table >>> .el-table__cell {
+  padding: 8px 0;
+}
+
+.parameter-table >>> .el-input__inner {
+  height: 32px;
+  line-height: 32px;
+}
+
+/* 富文本编辑器样式 */
+.rich-text-editor {
+  border: 1px solid #dcdfe6;
+  border-radius: 6px;
+  overflow: hidden;
+  transition: all 0.3s ease;
+}
+
+.rich-text-editor:hover {
+  border-color: #c0c4cc;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.rich-text-editor:focus-within {
+  border-color: #409EFF;
+  box-shadow: 0 0 0 2px rgba(64, 158, 255, 0.2);
+}
+
+.editor-toolbar {
+  padding: 10px;
+  background-color: #f5f7fa;
+  border-bottom: 1px solid #dcdfe6;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.editor-wrapper {
+  border: none;
+}
+
+.editor-tip {
+  padding: 10px 15px;
+  background-color: #f8f9fa;
+  border-top: 1px solid #ebeef5;
+  font-size: 12px;
+  color: #606266;
+  line-height: 1.5;
+}
+
+.editor-tip p {
+  margin: 5px 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.editor-tip p:first-child {
+  margin-top: 0;
+}
+
+.editor-tip code {
+  background-color: #f1f1f1;
+  padding: 2px 6px;
+  border-radius: 3px;
+  font-family: 'Courier New', monospace;
+  color: #e83e8c;
+  font-size: 11px;
+}
+
+/* 图片上传样式 */
+.image-upload-section {
+  margin-top: 10px;
+}
+
+.image-uploader {
+  border: 2px dashed #d9d9d9;
+  border-radius: 8px;
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  max-width: 400px;
+  height: 200px;
+  transition: all 0.3s ease;
+}
+
+.image-uploader:hover {
+  border-color: #409EFF;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(64, 158, 255, 0.1);
+}
+
+.uploaded-image {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 6px;
+}
+
+.uploader-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: #8c939d;
+  gap: 10px;
+}
+
+.uploader-placeholder i {
+  font-size: 36px;
+  color: #c0c4cc;
+}
+
+.upload-text {
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.upload-tip {
+  font-size: 12px;
+  color: #909399;
+}
+
+.image-actions {
+  margin-top: 10px;
+}
+
+/* 答案设置样式 */
+.answer-settings {
+  margin-top: 25px;
+}
+
+.blanks-section {
+  background: #f8f9fa;
+  border-radius: 8px;
+  padding: 20px;
+  border: 1px solid #ebeef5;
+}
+
+.blanks-header {
+  margin-bottom: 20px;
+  padding-bottom: 15px;
+  border-bottom: 1px solid #dcdfe6;
+}
+
+.blanks-header h3 {
+  margin: 0 0 8px 0;
+  color: #303133;
+  font-size: 16px;
+}
+
+.blanks-tip {
+  margin: 0;
+  font-size: 13px;
+  color: #909399;
+  line-height: 1.5;
+}
+
+.no-blanks-tip {
+  margin: 20px 0;
+}
+
+.blanks-container {
+  margin-top: 20px;
+}
+
+.blank-item {
+  margin-bottom: 20px;
+  padding: 20px;
+  background: white;
+  border-radius: 8px;
+  border: 1px solid #ebeef5;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+  transition: all 0.3s ease;
+}
+
+.blank-item:hover {
+  border-color: #409EFF;
+  box-shadow: 0 4px 12px rgba(64, 158, 255, 0.1);
+}
+
+.blank-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 15px;
+}
+
+.blank-label {
+  font-weight: 600;
+  color: #409EFF;
+  font-size: 15px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.blank-label::before {
+  content: "○";
+  color: #409EFF;
+  font-size: 12px;
+}
+
+.blank-operations {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.formula-editor {
+  margin-bottom: 15px;
+}
+
+.formula-input {
+  margin-bottom: 10px;
+}
+
+.formula-tip {
+  font-size: 12px;
+  color: #909399;
+  line-height: 1.5;
+}
+
+.formula-tip p {
+  margin: 5px 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.param-tag {
+  background-color: #f1f1f1;
+  padding: 2px 6px;
+  border-radius: 3px;
+  font-family: 'Courier New', monospace;
+  color: #e83e8c;
+  font-size: 11px;
+  margin-right: 5px;
+}
+
+.blank-preview {
+  background: #f0f9ff;
+  border-radius: 6px;
+  padding: 12px;
+  border: 1px solid #b3e0ff;
+}
+
+.preview-label {
+  font-size: 12px;
+  color: #409EFF;
+  font-weight: 500;
+  margin-bottom: 5px;
+}
+
+.preview-content {
+  font-size: 14px;
+  line-height: 1.6;
+  color: #303133;
+}
+
+.answer-value {
+  font-size: 16px;
+  font-weight: bold;
+  color: #67C23A;
+}
+
+.answer-error {
+  font-size: 14px;
+  color: #F56C6C;
+  font-style: italic;
+}
+
+.blanks-summary {
+  margin-top: 20px;
+  padding: 15px;
+  background: #f0f9eb;
+  border-radius: 6px;
+  border: 1px solid #c2e7b0;
+}
+
+.blanks-summary p {
+  margin: 5px 0;
+  font-size: 13px;
+  color: #67c23a;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.blanks-summary p:last-child {
+  color: #909399;
+  font-size: 12px;
+}
+
+/* 预览面板样式 */
+.preview-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px;
+}
+
+.preview-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  padding-bottom: 15px;
+  border-bottom: 1px solid #ebeef5;
+}
+
+.preview-tip {
+  font-size: 12px;
+  color: #909399;
+}
+
+.preview-meta {
+  background: #f8f9fa;
+  border-radius: 8px;
+  padding: 15px;
+  margin-bottom: 20px;
+  border: 1px solid #ebeef5;
+}
+
+.meta-item {
+  display: flex;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.meta-item:last-child {
+  margin-bottom: 0;
+}
+
+.meta-label {
+  font-weight: 600;
+  color: #606266;
+  min-width: 60px;
+  font-size: 13px;
+}
+
+.meta-value {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+}
+
+.knowledge-tag-preview {
+  margin: 2px 4px 2px 0;
+  font-size: 12px;
+}
+
+.parameters-preview {
+  margin-top: 20px;
+  padding: 20px;
+  background: white;
+  border-radius: 8px;
+  border: 1px solid #ebeef5;
+  margin-bottom: 20px;
+}
+
+.parameters-preview .preview-header {
+  display: flex;
+  align-items: center;
+  margin-bottom: 15px;
+  font-weight: bold;
+  color: #303133;
+}
+
+.parameters-preview .preview-header i {
+  margin-right: 8px;
+  font-size: 18px;
+  color: #409EFF;
+}
+
+.parameters-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  gap: 15px;
+}
+
+.parameter-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10px;
+  background: #f5f7fa;
+  border-radius: 4px;
+  border: 1px solid #dcdfe6;
+}
+
+.param-name {
+  font-weight: bold;
+  color: #606266;
+  margin-bottom: 5px;
+}
+
+.param-value {
+  font-size: 18px;
+  font-weight: bold;
+  color: #409EFF;
+}
+
+.question-preview-section,
+.answer-preview-section {
+  background: white;
+  border-radius: 8px;
+  padding: 0;
+  border: 1px solid #ebeef5;
+  margin-bottom: 20px;
+  overflow: hidden;
+}
+
+.question-preview-section .preview-header,
+.answer-preview-section .preview-header {
+  padding: 15px 20px;
+  background: #f8f9fa;
+  border-bottom: 1px solid #ebeef5;
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+  color: #303133;
+}
+
+.question-preview-section .preview-header i,
+.answer-preview-section .preview-header i {
+  margin-right: 8px;
+  color: #409EFF;
+  font-size: 16px;
+}
+
+.question-preview {
+  padding: 20px;
+  min-height: 200px;
+}
+
+.preview-content-text {
+  font-size: 16px;
+  line-height: 1.8;
+  color: #303133;
+}
+
+.preview-content-text >>> .blank-highlight {
+  background-color: #fff2cc;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-family: monospace;
+  color: #b38c00;
+  border: 2px solid #ffd966;
+  font-weight: bold;
+  display: inline-block;
+  margin: 0 4px;
+  animation: pulse 2s infinite;
+}
+
+@keyframes pulse {
+  0% { background-color: #fff2cc; }
+  50% { background-color: #ffe699; }
+  100% { background-color: #fff2cc; }
+}
+
+.preview-content-text >>> .param-value {
+  background-color: #e6f7ff;
+  padding: 2px 6px;
+  border-radius: 3px;
+  font-family: 'Courier New', monospace;
+  color: #1890ff;
+  border: 1px solid #91d5ff;
+  font-weight: bold;
+}
+
+.preview-content-text >>> .param-error {
+  background-color: #f8d7da;
+  padding: 2px 6px;
+  border-radius: 3px;
+  font-family: monospace;
+  color: #721c24;
+  border: 1px solid #f5c6cb;
+}
+
+.preview-content-text >>> .param-placeholder {
+  background-color: #fff2cc;
+  padding: 2px 6px;
+  border-radius: 3px;
+  font-family: monospace;
+  color: #b38c00;
+  border: 1px dashed #ffd966;
+}
+
+.preview-content-text >>> .katex {
+  font-size: 1.1em;
+}
+
+.preview-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 200px;
+  color: #c0c4cc;
+  gap: 10px;
+}
+
+.preview-placeholder i {
+  font-size: 48px;
+}
+
+.preview-placeholder p {
+  margin: 0;
+  font-size: 16px;
+  color: #909399;
+}
+
+.preview-image {
+  margin-bottom: 20px;
+  text-align: center;
+}
+
+.preview-image img {
+  max-width: 100%;
+  max-height: 200px;
+  border-radius: 6px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+  border: 1px solid #ebeef5;
+}
+
+.answer-preview {
+  padding: 20px;
+}
+
+.answer-item {
+  margin-bottom: 15px;
+  padding: 12px 15px;
+  background: #f0f9eb;
+  border-radius: 6px;
+  border: 1px solid #c2e7b0;
+  display: flex;
+  align-items: center;
+}
+
+.answer-item:last-child {
+  margin-bottom: 0;
+}
+
+.answer-label {
+  font-weight: 600;
+  color: #67c23a;
+  min-width: 80px;
+  font-size: 14px;
+}
+
+.answer-value-text {
+  flex: 1;
+  font-size: 15px;
+  color: #303133;
+  word-break: break-word;
+  font-weight: bold;
+  color: #67C23A;
+}
+
+.no-answer-tip {
+  margin: 20px 0;
+}
+
+.preview-footer {
+  padding: 15px 20px;
+  border-top: 1px solid #ebeef5;
+  background: #f8f9fa;
+  text-align: center;
+}
+
+.preview-footer .preview-tip {
+  margin: 0;
+  font-size: 12px;
+  color: #909399;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+/* 公式编辑器弹窗样式 */
+.formula-dialog .el-dialog__body {
+  padding: 20px;
+}
+
+.formula-dialog .el-dialog__footer {
+  padding: 15px 20px;
+  border-top: 1px solid #ebeef5;
+}
+
+.formula-editor-container {
+  width: 100%;
+}
+
+.formula-tabs {
+  margin-top: 20px;
+}
+
+.formula-input-area {
+  font-family: 'Consolas', 'Monaco', monospace;
+  font-size: 14px;
+}
+
+.params-reference {
+  margin-top: 10px;
+}
+
+.params-reference h4 {
+  margin: 15px 0 10px 0;
+  color: #606266;
+  font-size: 14px;
+}
+
+.params-reference h4:first-child {
+  margin-top: 0;
+}
+
+.params-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.param-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  background: #f8f9fa;
+  border-radius: 4px;
+  border: 1px solid #ebeef5;
+}
+
+.param-item .param-name {
+  font-weight: bold;
+  color: #409EFF;
+  font-family: 'Courier New', monospace;
+}
+
+.param-item .param-range {
+  font-size: 12px;
+  color: #909399;
+}
+
+.no-params {
+  padding: 20px;
+  text-align: center;
+  color: #909399;
+  background: #f8f9fa;
+  border-radius: 4px;
+  margin-bottom: 20px;
+}
+
+.math-functions {
+  margin-top: 10px;
+}
+
+.function-group {
+  margin-bottom: 15px;
+}
+
+.function-group h5 {
+  margin: 0 0 8px 0;
+  color: #606266;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.function-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.function-item {
+  padding: 6px 10px;
+  background: #f5f7fa;
+  border-radius: 4px;
+  border: 1px solid #dcdfe6;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  font-family: 'Courier New', monospace;
+}
+
+.function-item:hover {
+  background: #409EFF;
+  color: white;
+  border-color: #409EFF;
+}
+
+.formula-examples {
+  margin-top: 20px;
+}
+
+.formula-examples h4 {
+  margin: 0 0 10px 0;
+  color: #606266;
+  font-size: 14px;
+}
+
+.examples-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.example-item {
+  padding: 8px 12px;
+  background: #f5f7fa;
+  border-radius: 4px;
+  border: 1px solid #dcdfe6;
+  font-family: 'Courier New', monospace;
+  font-size: 13px;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.example-item:hover {
+  background: #409EFF;
+  color: white;
+  border-color: #409EFF;
+  transform: translateY(-2px);
+}
+
+.formula-preview {
+  margin-top: 20px;
+  padding: 15px;
+  background: #f8f9fa;
+  border-radius: 6px;
+  border: 1px solid #ebeef5;
+}
+
+.formula-preview h4 {
+  margin: 0 0 10px 0;
+  color: #606266;
+  font-size: 14px;
+}
+
+.preview-render {
+  padding: 15px;
+  background: white;
+  border-radius: 4px;
+  border: 1px solid #dcdfe6;
+  min-height: 60px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.preview-render code {
+  font-family: 'Courier New', monospace;
+  font-size: 14px;
+  color: #e83e8c;
+  background: #f8f9fa;
+  padding: 8px;
+  border-radius: 4px;
+  border: 1px solid #ebeef5;
+}
+
+.preview-result {
+  font-size: 14px;
+  color: #606266;
+}
+
+.result-value {
+  font-weight: bold;
+  color: #67C23A;
+  margin-left: 5px;
+}
+
+.manual-formula-container {
+  width: 100%;
+}
+
+.manual-tip {
+  margin-bottom: 15px;
+  padding: 10px;
+  background: #f0f9ff;
+  border-radius: 6px;
+  border: 1px solid #b3e0ff;
+  font-size: 13px;
+  color: #409EFF;
+}
+
+.manual-tip p {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.manual-preview {
+  margin-top: 20px;
+  padding: 15px;
+  background: #f8f9fa;
+  border-radius: 6px;
+  border: 1px solid #ebeef5;
+}
+
+.manual-preview h4 {
+  margin: 0 0 10px 0;
+  color: #606266;
+  font-size: 14px;
+}
+
+.manual-preview .preview-render {
+  text-align: center;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.manual-preview .preview-render >>> .katex {
+  font-size: 1.2em;
+}
+
+/* LaTeX公式样式 */
+.preview-content-text >>> .katex {
+  font-size: 1.1em;
+}
+
+.formula-error {
+  background-color: #f8d7da;
+  padding: 2px 6px;
+  border-radius: 3px;
+  font-family: monospace;
+  color: #721c24;
+  border: 1px solid #f5c6cb;
+  font-size: 14px;
+}
+
+.answer-placeholder {
+  color: #c0c4cc;
+  font-style: italic;
+  font-size: 13px;
+}
+
+/* 知识树样式 */
+.knowledge-tree-container {
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.tree-search {
+  padding: 8px;
+  border-bottom: 1px solid #ebeef5;
+}
+
+.custom-tree-node {
+  display: flex;
+  align-items: center;
+  padding: 5px 0;
+  width: 100%;
+}
+
+.level-icon {
+  margin-right: 5px;
+  font-size: 14px;
+}
+
+.level-1 {
+  color: #409EFF;
+}
+
+.level-2 {
+  color: #67C23A;
+}
+
+.level-3 {
+  color: #E6A23C;
+}
+
+.node-label {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.node-description {
+  font-size: 12px;
+  color: #909399;
+  margin-left: 5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 150px;
+}
+
+.selected-knowledge-tags {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.knowledge-tag {
+  margin: 2px 4px 2px 0;
+}
+
+.knowledge-level {
+  font-size: 12px;
+  opacity: 0.8;
+  margin-left: 2px;
+}
+
+.knowledge-tip {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #909399;
+  line-height: 1.4;
+}
+
+.knowledge-tip i {
+  margin-right: 4px;
+  color: #409EFF;
+}
+
+/* 响应式设计 */
+@media (max-width: 1200px) {
+  .editor-layout {
+    gap: 15px;
+  }
+  
+  .properties-panel,
+  .preview-panel {
+    flex: 1 1 50%;
+    min-width: 280px;
+  }
+  
+  .editor-area {
+    flex: 1 1 100%;
+    order: 3;
+  }
+}
+
+@media (max-width: 992px) {
+  .header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 15px;
+  }
+  
+  .actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  
+  .editor-layout {
+    gap: 15px;
+  }
+  
+  .properties-panel,
+  .preview-panel {
+    flex: 1 1 100%;
+    min-width: 100%;
+  }
+  
+  .editor-area {
+    order: 2;
+  }
+  
+  .preview-panel {
+    order: 3;
+  }
+}
+
+@media (max-width: 768px) {
+  .random-question-container {
+    padding: 15px;
+  }
+  
+  .header h1 {
+    font-size: 20px;
+  }
+  
+  .panel-header {
+    padding: 12px 15px;
+    font-size: 15px;
+  }
+  
+  .el-form {
+    padding: 15px;
+  }
+  
+  .form-item-enhanced {
+    margin-bottom: 20px;
+  }
+  
+  .image-uploader {
+    height: 150px;
+  }
+  
+  .examples-grid {
+    grid-template-columns: 1fr;
+  }
+  
+  .function-list {
+    flex-direction: column;
+  }
+  
+  .parameter-table >>> .el-table__cell {
+    padding: 4px 0;
+  }
+}
+</style>

@@ -150,7 +150,7 @@
           <span>题目编辑</span>
         </div>
         <el-form label-position="top">
-          <el-form-item label="题目内容" class="form-item-enhanced">
+          <el-form-item label="题目内容（请到下方预览）" class="form-item-enhanced">
             <!-- 富文本编辑器 -->
             <div class="rich-text-editor">
               <div class="editor-toolbar">
@@ -331,7 +331,7 @@
             <div class="question-preview-section">
               <div class="preview-header">
                 <i class="el-icon-tickets"></i>
-                <span>题目内容</span>
+                <span>题目内容预览</span>
               </div>
               <div class="question-preview">
                 <div v-if="template.question_image" class="preview-image">
@@ -936,7 +936,7 @@ export default {
           });
           
           // 可选：保存成功后重置表单
-          // this.resetForm();
+          this.resetForm();
           
           // 可选：跳转到模板列表页
           // this.$router.push('/question-templates');

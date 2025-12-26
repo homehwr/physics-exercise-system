@@ -359,100 +359,100 @@ export default {
     Editor,
     Toolbar
   },
-  data() {
-    return {
-      // 是否为编辑模式
-      isEditMode: false,
-      templateId: null,
-      loading: false,
-      saving: false,
-      
-      // 知识点数据
-      knowledgeLoading: false,
-      knowledgeFlatList: [],
-      filteredKnowledgeOptions: [],
-      selectedKnowledgeIds: [],
-      selectedKnowledgeList: [],
-      
-      // 题目模板数据
-      template: {
-        content: '',
-        correct_answer: [],
-        difficulty: 3,
-        knowledge_ids: [],
-        knowledge_names: [],
-        question_image: '',
-        remark: '',
-      },
-      
-      // 填空答案设置
-      blanks: [],
-      
-      // 编辑器相关
-      editorRef: null,
-      mode: 'default',
-      showFormulaDialog: false,
-      formulaText: '',
-      formulaTarget: 'editor', // 'editor' 或 'blank'
-      formulaTargetIndex: -1, // 填空索引
-      
-      // 编辑器配置
-      editorConfig: {
-        placeholder: '请输入题目内容，使用"插入填空"按钮或直接输入"______"添加填空题的空缺部分...',
-        MENU_CONF: {
-          // 上传图片配置
-          uploadImage: {
-            server: '/api/upload',
-            fieldName: 'image',
-            maxFileSize: 2 * 1024 * 1024, // 2M
-            allowedFileTypes: ['image/*'],
-            onSuccess(file, res) {
-              console.log(`${file.name} 上传成功`, res)
+    data() {
+        return {
+            // 是否为编辑模式
+            isEditMode: false,
+            templateId: null,
+            loading: false,
+            saving: false,
+            
+            // 知识点数据
+            knowledgeLoading: false,
+            knowledgeFlatList: [],
+            filteredKnowledgeOptions: [],
+            selectedKnowledgeIds: [],
+            selectedKnowledgeList: [],
+            
+            // 题目模板数据
+            template: {
+            content: '',
+            correct_answer: [],
+            difficulty: 3,
+            knowledge_ids: [],
+            knowledge_names: [],
+            question_image: '',
+            remark: '',
             },
-            onFailed(file, res) {
-              console.log(`${file.name} 上传失败`, res)
+            
+            // 填空答案设置
+            blanks: [],
+            
+            // 编辑器相关
+            editorRef: null,
+            mode: 'default',
+            showFormulaDialog: false,
+            formulaText: '',
+            formulaTarget: 'editor', // 'editor' 或 'blank'
+            formulaTargetIndex: -1, // 填空索引
+            
+            // 编辑器配置
+            editorConfig: {
+            placeholder: '请输入题目内容，使用"插入填空"按钮或直接输入"______"添加填空题的空缺部分...',
+            MENU_CONF: {
+                // 上传图片配置
+                uploadImage: {
+                server: '/api/upload',
+                fieldName: 'image',
+                maxFileSize: 2 * 1024 * 1024, // 2M
+                allowedFileTypes: ['image/*'],
+                onSuccess(file, res) {
+                    console.log(`${file.name} 上传成功`, res)
+                },
+                onFailed(file, res) {
+                    console.log(`${file.name} 上传失败`, res)
+                },
+                onError(file, err, res) {
+                    console.log(`${file.name} 上传出错`, err, res)
+                },
+                }
+            }
             },
-            onError(file, err, res) {
-              console.log(`${file.name} 上传出错`, err, res)
-            },
-          }
-        }
-      },
-      
-      // 工具栏配置
-      toolbarConfig: {
-        toolbarKeys: [
-          'headerSelect',
-          '|',
-          'bold',
-          'italic',
-          'underline',
-          'through',
-          '|',
-          'color',
-          'bgColor',
-          '|',
-          'fontSize',
-          'fontFamily',
-          'lineHeight',
-          '|',
-          'bulletedList',
-          'numberedList',
-          'todo',
-          '|',
-          'emotion',
-          'insertLink',
-          'insertImage',
-          'insertTable',
-          'codeBlock',
-          'divider',
-          '|',
-          'undo',
-          'redo'
-        ]
-      }
-    };
-  },
+            
+            // 工具栏配置
+            toolbarConfig: {
+            toolbarKeys: [
+                'headerSelect',
+                '|',
+                'bold',
+                'italic',
+                'underline',
+                'through',
+                '|',
+                'color',
+                'bgColor',
+                '|',
+                'fontSize',
+                'fontFamily',
+                'lineHeight',
+                '|',
+                'bulletedList',
+                'numberedList',
+                'todo',
+                '|',
+                'emotion',
+                'insertLink',
+                'insertImage',
+                'insertTable',
+                'codeBlock',
+                'divider',
+                '|',
+                'undo',
+                'redo'
+            ]
+            }
+        };
+    },
   computed: {
     // 计算填空数量
     blankCount() {
@@ -471,18 +471,21 @@ export default {
       return this.blanks.length > 0 && this.blanks.every(blank => blank.answer && blank.answer.trim());
     }
   },
-  watch: {
-    // 监听题目内容变化，自动检测填空位置
-    'template.content': function(newContent) {
-      this.updateBlanksFromContent();
+    watch: {
+        // 监听题目内容变化，自动检测填空位置
+        'template.content': function(newContent) {
+            this.updateBlanksFromContent();
+        },
+        // 监听知识点ID变化
+        selectedKnowledgeIds: {
+            handler(newVal) {
+            this.template.knowledge_ids = newVal;
+            this.updateSelectedKnowledgeList();
+            },
+            deep: true
+        }
     },
-    // 监听知识点ID变化
-    selectedKnowledgeIds(newVal) {
-      this.template.knowledge_ids = newVal;
-      this.updateSelectedKnowledgeList();
-    }
-  },
-  mounted() {
+  async mounted() {
     // 检查是否为编辑模式
     this.templateId = this.$route.query.id;
     this.isEditMode = !!this.templateId;
@@ -491,62 +494,160 @@ export default {
     document.title = this.isEditMode ? '编辑填空题模板' : '创建填空题模板';
     
     // 加载知识点数据
-    this.fetchKnowledgeData();
+    await this.fetchKnowledgeData();
     
     // 如果是编辑模式，加载模板数据
     if (this.isEditMode) {
-      this.loadTemplateData();
+      await this.loadTemplateData();
     }
+
+    // 初始化编辑器
+    this.$nextTick(() => {
+        this.initializeEditor();
+    });
   },
   methods: {
+    initializeEditor() {
+        // 如果有编辑器实例，设置内容
+        if (this.editorRef && this.template.content) {
+            this.editorRef.setHtml(this.template.content);
+        }
+    },
     // 加载知识点数据
     async fetchKnowledgeData() {
-      this.knowledgeLoading = true;
-      try {
-        const response = await getKnowledgePointsFlat3();
-        this.knowledgeFlatList = response.data || [];
-        this.filteredKnowledgeOptions = [...this.knowledgeFlatList];
-      } catch (error) {
-        console.error('加载知识点数据失败:', error);
-        this.$message.error('加载知识点数据失败');
-      } finally {
-        this.knowledgeLoading = false;
-      }
+        this.knowledgeLoading = true;
+        try {
+            const response = await getKnowledgePointsFlat3();
+            this.knowledgeFlatList = response.data || [];
+            
+            // 为每个知识点添加父级路径信息
+            this.addParentPathToKnowledgeList();
+            
+            this.filteredKnowledgeOptions = [...this.knowledgeFlatList];
+            
+            // 如果是编辑模式，这里可以处理已选知识点的显示
+            if (this.isEditMode && this.selectedKnowledgeIds.length > 0) {
+            // 确保已选知识点在选项中
+            this.updateSelectedKnowledgeOptions();
+            }
+        } catch (error) {
+            console.error('加载知识点数据失败:', error);
+            this.$message.error('加载知识点数据失败');
+        } finally {
+            this.knowledgeLoading = false;
+        }
+    },
+
+    // 新增方法：为知识点添加父级路径信息
+    addParentPathToKnowledgeList() {
+        // 创建ID到知识点的映射
+        const knowledgeMap = {};
+        this.knowledgeFlatList.forEach(item => {
+            knowledgeMap[item.id] = item;
+        });
+        
+        // 为每个知识点添加父级路径
+        this.knowledgeFlatList.forEach(item => {
+            this.addParentPath(item, knowledgeMap);
+        });
+    },
+
+    // 递归添加父级路径
+    addParentPath(item, knowledgeMap) {
+        if (!item.parent_id) {
+            item.parent_name = null;
+            item.full_path = item.name;
+            return;
+        }
+        
+        const parent = knowledgeMap[item.parent_id];
+        if (parent) {
+            item.parent_name = parent.name;
+            // 递归获取完整路径
+            this.addParentPath(parent, knowledgeMap);
+            item.full_path = `${parent.full_path} > ${item.name}`;
+        } else {
+            item.parent_name = null;
+            item.full_path = item.name;
+        }
+    },
+
+    // 新增方法：更新已选知识点的选项
+    updateSelectedKnowledgeOptions() {
+        // 确保已选的知识点在选项列表中
+        this.selectedKnowledgeIds.forEach(id => {
+            const exists = this.filteredKnowledgeOptions.some(item => item.id === id);
+            if (!exists) {
+            // 如果不在当前选项中，尝试从完整列表中查找
+            const knowledge = this.knowledgeFlatList.find(item => item.id === id);
+            if (knowledge) {
+                this.filteredKnowledgeOptions.push(knowledge);
+            }
+            }
+        });
     },
     
     // 计算知识点的显示标签
     getKnowledgeDisplayLabel(knowledge) {
-      if (!knowledge) return '';
-      let label = knowledge.name;
-      if (knowledge.level) {
-        label += ` (${knowledge.level}级)`;
-      }
-      if (knowledge.parent_name) {
-        label = `${knowledge.parent_name} / ${label}`;
-      }
-      return label;
+        if (!knowledge) return '';
+        
+        // 如果有完整路径，显示完整路径
+        if (knowledge.full_path) {
+            return knowledge.full_path;
+        }
+        
+        // 否则显示名称和层级
+        let label = knowledge.name;
+        if (knowledge.level) {
+            label += ` (${knowledge.level}级)`;
+        }
+        if (knowledge.parent_name) {
+            label = `${knowledge.parent_name} > ${label}`;
+        }
+        return label;
     },
     
     // 搜索知识点
     searchKnowledge(query) {
-      if (query) {
-        this.filteredKnowledgeOptions = this.knowledgeFlatList.filter(item => {
-          return item.name.toLowerCase().includes(query.toLowerCase()) ||
-                 (item.description && item.description.toLowerCase().includes(query.toLowerCase()));
-        });
-      } else {
-        this.filteredKnowledgeOptions = [...this.knowledgeFlatList];
-      }
+        if (query) {
+            this.filteredKnowledgeOptions = this.knowledgeFlatList.filter(item => {
+            // 搜索名称
+            if (item.name.toLowerCase().includes(query.toLowerCase())) {
+                return true;
+            }
+            
+            // 搜索完整路径
+            if (item.full_path && item.full_path.toLowerCase().includes(query.toLowerCase())) {
+                return true;
+            }
+            
+            // 搜索描述
+            if (item.description && item.description.toLowerCase().includes(query.toLowerCase())) {
+                return true;
+            }
+            
+            return false;
+            });
+        } else {
+            this.filteredKnowledgeOptions = [...this.knowledgeFlatList];
+        }
     },
     
     // 更新已选知识点列表
     updateSelectedKnowledgeList() {
-      this.selectedKnowledgeList = this.knowledgeFlatList.filter(item => 
-        this.selectedKnowledgeIds.includes(item.id)
-      );
-      
-      // 更新知识点名称
-      this.template.knowledge_names = this.selectedKnowledgeList.map(item => item.name);
+        this.selectedKnowledgeList = this.knowledgeFlatList.filter(item => 
+            this.selectedKnowledgeIds.includes(item.id)
+        );
+        
+        // 更新知识点名称数组
+        this.template.knowledge_names = this.selectedKnowledgeList.map(item => item.name);
+        
+        // 更新知识点ID数组（确保顺序一致）
+        this.template.knowledge_ids = this.selectedKnowledgeList.map(item => item.id);
+        
+        console.log('已选知识点列表:', this.selectedKnowledgeList);
+        console.log('知识点名称:', this.template.knowledge_names);
+        console.log('知识点ID:', this.template.knowledge_ids);
     },
     
     // 处理知识点选择变化
@@ -560,10 +661,18 @@ export default {
     
     // 删除已选知识点
     removeKnowledge(knowledgeId) {
-      const index = this.selectedKnowledgeIds.indexOf(knowledgeId);
-      if (index > -1) {
-        this.selectedKnowledgeIds.splice(index, 1);
-      }
+        const index = this.selectedKnowledgeIds.indexOf(knowledgeId);
+        if (index > -1) {
+            this.selectedKnowledgeIds.splice(index, 1);
+        }
+        
+        // 从 selectedKnowledgeList 中移除
+        const listIndex = this.selectedKnowledgeList.findIndex(item => item.id === knowledgeId);
+        if (listIndex > -1) {
+            this.selectedKnowledgeList.splice(listIndex, 1);
+        }
+        
+        this.$forceUpdate(); // 强制更新视图
     },
     
     // 获取知识点的标签类型
@@ -578,36 +687,57 @@ export default {
     
     // 加载模板数据
     async loadTemplateData() {
-      this.loading = true;
-      try {
-        const response = await this.$axios.get(`/blank-normal/detail/${this.templateId}`);
-        const template = response.data;
-        
-        // 填充模板数据
-        this.template = {
-          content: template.content,
-          correct_answer: template.correct_answer,
-          difficulty: template.difficulty,
-          knowledge_ids: template.get_knowledge_id_list ? template.get_knowledge_id_list() : [],
-          knowledge_names: template.get_knowledge_name_list ? template.get_knowledge_name_list() : [],
-          remark: template.remark || '',
-        };
-        
-        // 设置知识点
-        this.selectedKnowledgeIds = this.template.knowledge_ids;
-        this.updateSelectedKnowledgeList();
-        
-        // 设置答案
-        this.initializeBlanks();
-        
-        this.$message.success('模板数据加载成功');
-      } catch (error) {
-        console.error('加载模板数据失败:', error);
-        this.$message.error('加载模板数据失败');
-        this.goBack();
-      } finally {
-        this.loading = false;
-      }
+        this.loading = true;
+        try {
+            const response = await this.$axios.get(`/blank-normal/detail/${this.templateId}`);
+            const template = response.data;
+            
+            // 填充模板数据
+            this.template = {
+            content: template.content,
+            correct_answer: template.correct_answer,
+            difficulty: template.difficulty,
+            knowledge_ids: [],
+            knowledge_names: [],
+            remark: template.remark || '',
+            };
+            
+            // 处理知识点数据
+            if (template.knowledge_ids) {
+            // 处理知识点ID字符串
+            const knowledgeIdStr = template.knowledge_ids;
+            if (knowledgeIdStr) {
+                // 将逗号分隔的字符串转换为数组
+                const knowledgeIds = knowledgeIdStr.split(',').map(id => parseInt(id.trim())).filter(id => !isNaN(id));
+                this.template.knowledge_ids = knowledgeIds;
+                this.selectedKnowledgeIds = knowledgeIds;
+                
+                // 更新知识点列表
+                this.updateSelectedKnowledgeList();
+            }
+            }
+            
+            if (template.knowledge_names) {
+            // 处理知识点名称字符串
+            const knowledgeNameStr = template.knowledge_names;
+            if (knowledgeNameStr) {
+                // 将逗号分隔的字符串转换为数组
+                const knowledgeNames = knowledgeNameStr.split(',').map(name => name.trim()).filter(name => name);
+                this.template.knowledge_names = knowledgeNames;
+            }
+            }
+            
+            // 设置答案
+            this.initializeBlanks();
+            
+            this.$message.success('模板数据加载成功');
+        } catch (error) {
+            console.error('加载模板数据失败:', error);
+            this.$message.error('加载模板数据失败');
+            this.goBack();
+        } finally {
+            this.loading = false;
+        }
     },
     
     // 初始化填空数组
@@ -804,7 +934,7 @@ export default {
     
     // 返回列表页
     goBack() {
-      this.$router.push('/question/templates');
+      this.$router.push('/manage/view-blank-normal');
     },
     
     // 编辑器创建回调

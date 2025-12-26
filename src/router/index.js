@@ -57,6 +57,18 @@ const routes = [
       {
         path: "edit-blank-normal",
         component: () => import(/* webpackChunkName: "manage" */ "../components/manage/viewQuestion/EditBlankNormal.vue")
+      },
+      {
+        path: "create-blank-random",
+        component: () => import(/* webpackChunkName: "manage" */ "../components/manage/createQuestion/CreateBlankRandom.vue")
+      },
+      {
+        path: "view-blank-random",
+        component: () => import(/* webpackChunkName: "manage" */ "../components/manage/viewQuestion/ViewBlankRandom.vue")
+      },
+      {
+        path: "edit-blank-random",
+        component: () => import(/* webpackChunkName: "manage" */ "../components/manage/viewQuestion/EditBlankRandom.vue")
       }
     ]
   }

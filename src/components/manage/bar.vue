@@ -73,6 +73,7 @@
               <i class="el-icon-notebook-2"></i>
               <span>题库管理</span>
             </template>
+            <el-menu-item index="/manage/view-blank-random">随机参数填空题列表</el-menu-item>
             <el-menu-item index="/manage/view-blank-normal">常规填空题列表</el-menu-item>
             <!-- <el-menu-item index="/manage/create-template">新增题库</el-menu-item> -->
           </el-submenu>
@@ -83,7 +84,7 @@
               <span>新增题目</span>
             </template>
             <el-menu-item index="/manage/diaryList">创建选择题</el-menu-item>
-            <el-menu-item index="/manage/create-template">创建随机参数填空题</el-menu-item>
+            <el-menu-item index="/manage/create-blank-random">创建随机参数填空题</el-menu-item>
             <el-menu-item index="/manage/create-blank-normal">创建常规填空题</el-menu-item>
           </el-submenu>
           

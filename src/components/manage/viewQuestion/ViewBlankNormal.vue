@@ -16,7 +16,7 @@
     <div class="filter-section">
       <el-card shadow="never" class="filter-card">
         <div class="filter-form">
-          <el-form :inline="true" :model="filterForm" label-width="80px">
+          <el-form :inline="true" :model="filterForm" label-width="90px">
             <el-form-item label="关键词搜索">
               <el-input
                 v-model="filterForm.keyword"
@@ -99,7 +99,7 @@
             :sort-method="sortByContent"
           >
             <template slot-scope="scope">
-              <div class="content-preview" v-html="formatContent(scope.row.content)"></div>
+              <div class="content-preview" v-html="formatContent(scope.row.title)"></div>
             </template>
           </el-table-column>
           
@@ -175,7 +175,7 @@
                 我
               </span>
               <span v-else-if="scope.row.created_by" class="created-by">
-                用户{{ scope.row.created_by }}
+                {{ scope.row.created_by_username }}
               </span>
               <span v-else class="empty-text">未知</span>
             </template>
@@ -183,7 +183,7 @@
           
           <el-table-column
             label="操作"
-            width="220"
+            width="150"
             fixed="right"
           >
             <template slot-scope="scope">
@@ -194,14 +194,14 @@
               >
                 查看
               </el-button>
-              <el-button
+              <!-- <el-button
                 type="warning"
                 size="mini"
                 @click="editTemplate(scope.row)"
                 :disabled="scope.row.created_by !== currentUserId"
               >
                 编辑
-              </el-button>
+              </el-button> -->
               <el-button
                 type="danger"
                 size="mini"
@@ -254,7 +254,7 @@
                 <div class="info-item">
                   <span class="info-label">创建者：</span>
                   <span v-if="currentTemplate.created_by === currentUserId" class="info-value" style="color: #409eff; font-weight: bold;">我</span>
-                  <span v-else-if="currentTemplate.created_by" class="info-value">用户{{ currentTemplate.created_by }}</span>
+                  <span v-else-if="currentTemplate.created_by_username" class="info-value">{{ currentTemplate.created_by_username }}</span>
                   <span v-else class="info-value">未知</span>
                 </div>
               </el-col>
@@ -375,11 +375,10 @@
       </div>
       
       <div slot="footer" class="dialog-footer">
-        <el-button @click="detailDialogVisible = false">关闭</el-button>
+        <el-button @click="detailDialogVisible = false" type="primary">关闭</el-button>
         <el-button
-          type="primary"
+          type="success"
           @click="editTemplate(currentTemplate)"
-          :disabled="currentTemplate.created_by !== currentUserId"
         >
           编辑
         </el-button>
@@ -481,10 +480,10 @@ export default {
         
         // 不传递任何参数，获取所有模板
         const response = await this.$axios.get('/blank-normal/list');
-        
+        console.log(response);
         this.allTemplates = response.data || [];
         
-        this.$message.success(`成功加载 ${this.allTemplates.length} 条模板数据`);
+        // this.$message.success(`成功加载 ${this.allTemplates.length} 条模板数据`);
         
       } catch (error) {
         console.error('加载模板列表失败:', error);
@@ -633,6 +632,7 @@ export default {
         if (!template.content) {
           const response = await this.$axios.get(`/blank-normal/detail/${template.id}`);
           this.currentTemplate = response.data;
+          console.log(this.currentTemplate);
         }
         
         this.detailDialogTitle = `填空题模板详情 (ID: ${this.currentTemplate.id})`;
@@ -652,10 +652,10 @@ export default {
     
     // 编辑模板
     editTemplate(template) {
-      if (template.created_by !== this.currentUserId) {
-        this.$message.warning('您只能编辑自己创建的模板');
-        return;
-      }
+      // if (template.created_by !== this.currentUserId) {
+      //   this.$message.warning('您只能编辑自己创建的模板');
+      //   return;
+      // }
       
       this.$router.push({
         path: '/manage/edit-blank-normal',
@@ -709,7 +709,7 @@ export default {
     
     // 前往创建页面
     goToCreatePage() {
-      this.$router.push('/question/create-regular-fill-blank');
+      this.$router.push('/manage/create-blank-normal');
     },
     
     // 自定义排序方法
