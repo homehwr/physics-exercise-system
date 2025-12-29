@@ -69,6 +69,42 @@ const routes = [
       {
         path: "edit-blank-random",
         component: () => import(/* webpackChunkName: "manage" */ "../components/manage/viewQuestion/EditBlankRandom.vue")
+      },
+      {
+        path: 'exam/create',
+        name: 'CreateExamPaper',
+        component: () => import(/* webpackChunkName: "manage" */ '../components/manage/creatExam/CreatExamPaper.vue'),
+        meta: { title: '创建试卷' }
+      },
+      {
+        path: 'exam/:examId/edit',
+        name: 'EditExamPaper',
+        component: () => import(/* webpackChunkName: "manage" */ '../components/manage/creatExam/CreatExamPaper.vue'),
+        props: true,
+        meta: { title: '编辑试卷' }
+      },
+      {
+        path: 'exam/:examId/questions',
+        name: 'ManageExamQuestions',
+        component: () => import(/* webpackChunkName: "manage" */ '../components/manage/creatExam/ManageExamQuestions.vue'),
+        props: true,
+        meta: { title: '管理试卷题目' }
+      },
+      {
+        path: "exam/list",
+        name: 'ExamList',
+        component: () => import(/* webpackChunkName: "manage" */ '../components/manage/creatExam/ExamList.vue'),
+        meta: { title: '试卷列表' }
+      },
+      {
+        path: '/exam/preview/:examId',
+        name: 'ExamPreview',
+        component: () => import(/* webpackChunkName: "exam" */ '../components/manage/ExamPreview.vue'),
+        props: true,
+        meta: { 
+          title: '试卷预览',
+          requiresAuth: true
+        }
       }
     ]
   }

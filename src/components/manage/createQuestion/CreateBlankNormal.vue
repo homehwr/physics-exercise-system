@@ -129,7 +129,16 @@
               <p><i class="el-icon-info"></i> 可选择任意级别知识点，支持自由组合，最多可选择5个知识点</p>
             </div>
           </el-form-item>
-          
+          <el-form-item label="题目标题" class="form-item-enhanced">
+            <el-input
+              v-model="template.title"
+              type="textarea"
+              :rows="3"
+              placeholder="可输入题目标题（如果不填则自动截取题干的部分内容作为标题信息）"
+              maxlength="150"
+              show-word-limit
+            />
+          </el-form-item>
           <el-form-item label="题目备注" class="form-item-enhanced">
             <el-input
               v-model="template.remark"
@@ -558,7 +567,8 @@ export default {
         knowledge_names: [],
         question_image: '',
         remark: '',
-        create_time: new Date()
+        create_time: new Date(),
+        title: ''
       },
       
       // 填空答案设置
@@ -915,7 +925,8 @@ export default {
           knowledge_ids: this.selectedKnowledgeIds,
           knowledge_names: this.template.knowledge_names,
           question_image: this.template.question_image || '',
-          remark: this.template.remark || ''
+          remark: this.template.remark || '',
+          title: this.template.title
         };
         
         console.log('Saving template:', formData);

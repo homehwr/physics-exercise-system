@@ -34,6 +34,7 @@ module.exports = {
     'quotes': ['warn', 'single'],                     // 引号类型改为警告
     'semi': ['warn', 'never'],                        // 分号使用改为警告
     'no-console': 'off', // 完全禁用
-    'no-useless-escape': 'off'
+    'no-useless-escape': 'off',
+    'vue/no-unused-vars': 'off'
   },
 };

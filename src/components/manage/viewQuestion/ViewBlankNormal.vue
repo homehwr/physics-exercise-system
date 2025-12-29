@@ -624,8 +624,8 @@ export default {
     
     // 显示模板详情
     async showTemplateDetail(template) {
+      this.detailLoading = true;
       try {
-        this.detailLoading = true;
         this.currentTemplate = { ...template };
         
         // 如果模板没有包含完整的详情，可以重新请求详情接口

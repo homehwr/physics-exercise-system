@@ -9,9 +9,14 @@ import ElementUI from 'element-ui';
 import 'element-ui/lib/theme-chalk/index.css';
 Vue.use(ElementUI);
 
+import Print from 'vue-print-nb';
+
+Vue.use(Print);
+
 Vue.config.productionTip = false;
 
-import { setAxiosInstance } from '@/api/knowledge'
+import { setAxiosInstance } from '@/api/knowledge';
+import { setAxiosInstance2 } from '@/api/exam';
 
 const testUrl = 'http://localhost:8000';
 
@@ -78,6 +83,7 @@ function getCookie(name) {
   return cookieValue;
 }
 setAxiosInstance(axios);
+setAxiosInstance2(axios);
 
 axios.defaults.withCredentials = true; // 跨域请求发送cookies
 Vue.prototype.$axios = axios;

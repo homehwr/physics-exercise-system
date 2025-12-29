@@ -129,7 +129,16 @@
               <p><i class="el-icon-info"></i> 可选择任意级别知识点，支持自由组合，最多可选择5个知识点</p>
             </div>
           </el-form-item>
-          
+          <el-form-item label="题目标题" class="form-item-enhanced">
+            <el-input
+              v-model="template.title"
+              type="textarea"
+              :rows="3"
+              placeholder="可输入题目标题（如果不填则自动截取题干的部分内容作为标题信息）"
+              maxlength="150"
+              show-word-limit
+            />
+          </el-form-item>
           <el-form-item label="题目备注" class="form-item-enhanced">
             <el-input
               v-model="template.remark"
@@ -172,7 +181,7 @@
               style="width: 100%"
               class="parameter-table"
             >
-              <el-table-column label="参数名" width="180">
+              <el-table-column label="参数名" width="160">
                 <template slot-scope="{ row }">
                   <el-input 
                     v-model="row.name" 
@@ -183,7 +192,7 @@
                 </template>
               </el-table-column>
               
-              <el-table-column label="最小值" width="180">
+              <el-table-column label="最小值" width="160">
                 <template slot-scope="{ row }">
                   <el-input-number 
                     v-model="row.min" 
@@ -194,7 +203,7 @@
                 </template>
               </el-table-column>
               
-              <el-table-column label="最大值" width="180">
+              <el-table-column label="最大值" width="160">
                 <template slot-scope="{ row }">
                   <el-input-number 
                     v-model="row.max" 
@@ -205,12 +214,12 @@
                 </template>
               </el-table-column>
               
-              <el-table-column label="步长" width="180">
+              <el-table-column label="步长" width="160">
                 <template slot-scope="{ row }">
                   <el-input-number 
                     v-model="row.step" 
-                    :step="0.1" 
-                    :min="0.1" 
+                    :step="0.01" 
+                    :min="0.01" 
                     size="small"
                     controls-position="right"
                   />
@@ -673,7 +682,8 @@ export default {
         knowledge_names: [],
         question_image: '',
         remark: '',
-        create_time: new Date()
+        create_time: new Date(),
+        title: ''
       },
       
       // 填空答案设置

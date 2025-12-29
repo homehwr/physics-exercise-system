@@ -40,7 +40,9 @@
           </div>
 
           <div class="remember-password">
-            <el-checkbox v-model="remember" class="checked">记住密码</el-checkbox>
+            <el-checkbox v-model="rememberPwd">记住密码</el-checkbox>
+
+            <el-checkbox v-model="remember" class="checked">下次自动登录</el-checkbox>
           </div>
 
           <div class="login-button">
@@ -70,7 +72,8 @@ export default {
         code: "",
       },
       remember: false,
-      verifyImgUrl: this.$apiUrl + '/image/code'
+      verifyImgUrl: this.$apiUrl + '/image/code',
+      rememberPwd: false
     };
   },
   created() {
@@ -98,6 +101,10 @@ export default {
         } catch (error) {
           console.error('Token验证失败:', error);
         }
+      }
+      if (localStorage.getItem('ACCOUNT') && localStorage.getItem('PASSWORD')){
+        this.userInfo.account = localStorage.getItem('ACCOUNT');
+        this.userInfo.password = localStorage.getItem('PASSWORD');
       }
     },
     keyDown(e) {
@@ -127,6 +134,13 @@ export default {
             this.refreshCaptcha();
           }
         } else if (response.data.status === 'success') {
+          if (this.rememberPwd){
+            localStorage.setItem('ACCOUNT', this.userInfo.account);
+            localStorage.setItem('PASSWORD', this.userInfo.password);
+          } else {
+            localStorage.removeItem('ACCOUNT');
+            localStorage.removeItem('PASSWORD');
+          }
           const data = response.data.data;
           this.setStoreState(data);
           this.$store.commit('SET_TOKEN', response.data.token);
@@ -214,5 +228,9 @@ export default {
   width: 100%;
   height: 40px;
   font-size: 16px;
+}
+
+.checked {
+  margin: 0 66px;
 }
 </style>

@@ -83,12 +83,21 @@
               <i class="el-icon-document-add"></i>
               <span>新增题目</span>
             </template>
-            <el-menu-item index="/manage/diaryList">创建选择题</el-menu-item>
+            <!-- <el-menu-item index="/manage/diaryList">创建选择题</el-menu-item> -->
             <el-menu-item index="/manage/create-blank-random">创建随机参数填空题</el-menu-item>
             <el-menu-item index="/manage/create-blank-normal">创建常规填空题</el-menu-item>
           </el-submenu>
           
           <el-submenu index="5">
+            <template slot="title">
+              <i class="el-icon-document"></i>
+              <span>试卷管理</span>
+            </template>
+            <el-menu-item index="/manage/exam/create">创建试卷基本信息</el-menu-item>
+            <el-menu-item index="/manage/exam/list">试卷列表</el-menu-item>
+          </el-submenu>
+          
+          <el-submenu index="6">
             <template slot="title">
               <i class="el-icon-magic-stick"></i>
               <span>知识点管理</span>
