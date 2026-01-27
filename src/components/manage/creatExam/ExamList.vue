@@ -171,6 +171,51 @@
           </template>
         </el-table-column>
       </el-table>
+
+      <!-- 复制试卷对话框 -->
+      <el-dialog
+        title="复制试卷"
+        :visible.sync="copyDialogVisible"
+        width="500px"
+        :before-close="handleCopyDialogClose"
+      >
+        <el-form label-width="100px">
+          <el-form-item label="原试卷标题">
+            <el-input
+              :value="copyingExam ? copyingExam.title : ''"
+              disabled
+              size="small"
+            />
+          </el-form-item>
+          <el-form-item label="新试卷标题" required>
+            <el-input
+              v-model="newExamTitle"
+              placeholder="请输入新试卷标题"
+              size="small"
+              @keyup.enter.native="confirmCopy"
+            />
+            <div style="font-size: 12px; color: #999; margin-top: 5px;">
+              建议在标题后添加"(副本)"或日期以区分
+            </div>
+          </el-form-item>
+          <el-form-item>
+            <el-checkbox v-model="copyQuestions" label="复制所有题目" />
+            <el-checkbox v-model="resetStatus" label="重置为草稿状态" style="margin-left: 20px;" />
+          </el-form-item>
+        </el-form>
+        <span slot="footer" class="dialog-footer">
+          <el-button @click="copyDialogVisible = false" size="small">取 消</el-button>
+          <el-button
+            type="primary"
+            @click="confirmCopy"
+            size="small"
+            :loading="copyLoading"
+            :disabled="!newExamTitle.trim()"
+          >
+            确 定
+          </el-button>
+        </span>
+      </el-dialog>
       
       <!-- 分页 -->
       <el-pagination
@@ -205,7 +250,14 @@ export default {
         current: 1,
         size: 10,
         total: 0
-      }
+      },
+      // 复制相关
+      copyDialogVisible: false,
+      newExamTitle: '',
+      copyingExam: null,
+      copyLoading: false,
+      copyQuestions: true,
+      resetStatus: true
     }
   },
   created() {
@@ -272,28 +324,23 @@ export default {
     
     // 预览
     handlePreview(exam) {
-      // 可以打开新标签页预览
-    //   const routeData = this.$router.resolve({
-    //     path: `/exam/preview/${exam.exam_id}`
-    //   })
-    //   window.open(routeData.href, '_blank')
-    this.$router.push(`/exam/preview/${exam.exam_id}`)
+      this.$router.push(`/exam/preview/${exam.exam_id}`)
     },
     
     // 更多操作
-    async handleCommand(command, exam) {
+    handleCommand(command, exam) {
       switch (command) {
         case 'publish':
-          await this.handlePublish(exam)
+          this.handlePublish(exam)
           break
         case 'end':
-          await this.handleEndExam(exam)
+          this.handleEndExam(exam)
           break
         case 'delete':
-          await this.handleDelete(exam)
+          this.handleDelete(exam)
           break
         case 'copy':
-          await this.handleCopy(exam)
+          this.handleCopy(exam)
           break
       }
     },
@@ -364,20 +411,71 @@ export default {
       }
     },
     
-    // 复制试卷
-    async handleCopy(exam) {
+    // 复制试卷 - 弹出对话框
+    handleCopy(exam) {
+      this.copyingExam = exam
+      this.newExamTitle = `${exam.title} (副本)`
+      this.copyDialogVisible = true
+    },
+    
+    // 确认复制
+    async confirmCopy() {
+      if (!this.newExamTitle.trim()) {
+        this.$message.warning('请输入新试卷标题')
+        return
+      }
+      
       try {
-        const response = await copyExam(exam.exam_id)
-        if (response.success) {
-          this.$message.success('试卷复制成功')
+        this.copyLoading = true
+        
+        // 获取当前用户信息，这里假设从store或localStorage获取
+        const currentUser = this.$store.state.User.username
+        
+        const response = await copyExam({
+          exam_id: this.copyingExam.exam_id,
+          new_title: this.newExamTitle.trim(),
+          username: currentUser,
+          copy_questions: this.copyQuestions,
+          reset_status: this.resetStatus
+        })
+        console.log(response)
+        
+        if (response.data.success) {
+          this.$message.success({
+            message: `试卷复制成功！新试卷ID: ${response.data.new_exam_id}`,
+            duration: 3000
+          })
           this.loadExamList()
+          this.copyDialogVisible = false
+          this.resetCopyDialog()
         } else {
           this.$message.error(response.message || '复制失败')
         }
       } catch (error) {
         console.error('复制试卷失败:', error)
-        this.$message.error('复制试卷失败')
+        this.$message.error('复制失败，请稍后重试')
+      } finally {
+        this.copyLoading = false
       }
+    },
+    
+    // 关闭复制对话框
+    handleCopyDialogClose(done) {
+      if (this.copyLoading) {
+        this.$message.info('复制操作正在进行中，请稍候...')
+        return
+      }
+      this.resetCopyDialog()
+      done()
+    },
+    
+    // 重置复制对话框
+    resetCopyDialog() {
+      this.newExamTitle = ''
+      this.copyingExam = null
+      this.copyLoading = false
+      this.copyQuestions = true
+      this.resetStatus = true
     },
     
     // 分页

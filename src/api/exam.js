@@ -193,6 +193,31 @@ export function publishExam(examId) {
   })
 }
 
+// 结束试卷
+export function endExam(examId) {
+  return axiosInstance({
+    url: `/exam/end`,
+    method: 'put',
+    data: {
+      exam_id: examId,
+      status: 2
+    }
+  }).then(response => {
+    return response.data
+  }).catch(error => {
+    console.error('publishExam 错误:', error.response)
+    throw error
+  })
+}
+
+// 复制试卷
+export function copyExam(data) {
+  return axiosInstance({
+    url: '/exam/copy',
+    method: 'post',
+    data
+  })
+}
 // ========== 题目搜索接口 ==========
 
 // 获取常规填空题
