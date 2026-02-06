@@ -8,7 +8,7 @@ const routes = [
   {
     path: "/",
     name: "home",
-    component: HomeView,
+    component: () => import(/* webpackChunkName: "login" */ "../views/index.vue"),
   },
   {
     path: "/about",
@@ -22,7 +22,17 @@ const routes = [
   {
     path: "/login",
     name: "login",
-    component: () => import(/* webpackChunkName: "login" */ "../views/LoginView.vue"),
+    component: () => import(/* webpackChunkName: "user" */ "../views/user/LoginView.vue"),
+  },
+  {
+    path: "/info",
+    name: "info",
+    component: () => import(/* webpackChunkName: "user" */ "../views/user/info.vue"),
+  },
+  {
+    path: '/change-password',
+    name: 'change-password',
+    component: () => import(/* webpackChunkName: "user" */ '../views/user/changePwd.vue')
   },
   {
     path: '/manage',
@@ -30,6 +40,11 @@ const routes = [
     component: () => import(/* webpackChunkName: "manage" */ '../components/manage/bar.vue'),
     // redirect: "/manage/index",
     children: [
+      {
+        path: 'adminProfile',
+        name: 'adminProfile',
+        component: () => import(/* webpackChunkName: "manage" */ '../views/user/AdminProfile.vue')
+      },
       // {
       //   path: "index",
       //   component: () => import(/* webpackChunkName: "manage" */ "../components/manage/index.vue")
@@ -107,7 +122,12 @@ const routes = [
         }
       }
     ]
-  }
+  },
+  {
+    path: '/scan',
+    name: 'scan',
+    component: () => import(/* webpackChunkName: "student" */ '../views/student/ScanPage.vue')
+  },
 ];
 
 const router = new VueRouter({

@@ -158,8 +158,8 @@ export default {
     handleCommand(command) {
       if (command === 'logout') {
         this.logout();
-      } else if (command === 'profile') {
-        this.$message.info('个人中心功能开发中');
+      } else if (command === 'profile' && !this.$route.fullPath.endsWith('/adminProfile')) {
+        this.$router.push('/manage/adminProfile');
       }
     },
     logout() {

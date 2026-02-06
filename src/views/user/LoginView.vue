@@ -60,7 +60,7 @@
 </template>
 
 <script>
-import router from '../router';
+import router from '../../router';
 
 export default {
   name: 'Login',
@@ -147,7 +147,11 @@ export default {
           localStorage.setItem('token', response.data.token);
 
           this.$message.success(`登录成功！欢迎 ${data.username}`);
-          router.push('/manage');
+          if (data.duty == 1){
+            router.push('/manage');
+          } else if (data.duty == 0){
+            router.push('/');
+          }
         }
       } catch (error) {
         console.error('登录失败:', error);
@@ -166,7 +170,7 @@ export default {
 }
 
 .background {
-  background-image: url('../assets/Login_1.jpg');
+  background-image: url('@/assets/Login_1.jpg');
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;

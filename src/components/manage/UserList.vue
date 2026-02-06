@@ -86,7 +86,7 @@
             </template>
           </el-table-column>
           
-          <el-table-column prop="telephone" label="联系电话" width="150"></el-table-column>
+          <el-table-column prop="phone" label="联系电话" width="150"></el-table-column>
           
           <el-table-column prop="email" label="邮箱" width="200"></el-table-column>
           
@@ -174,8 +174,8 @@
           </el-select>
         </el-form-item>
         
-        <el-form-item label="联系电话" prop="telephone">
-          <el-input v-model="userForm.telephone" placeholder="请输入联系电话"></el-input>
+        <el-form-item label="联系电话" prop="phone">
+          <el-input v-model="userForm.phone" placeholder="请输入联系电话"></el-input>
         </el-form-item>
         
         <el-form-item label="邮箱" prop="email">
@@ -233,7 +233,7 @@ export default {
         real_class: '',
         gender: 1,
         duty: 0,
-        telephone: '',
+        phone: '',
         email: '',
         head_img: ''
       },
@@ -306,7 +306,7 @@ export default {
           real_class: userClass,
           gender: gender,
           duty: role,
-          telephone: `138${Math.floor(10000000 + Math.random() * 90000000)}`,
+          phone: `138${Math.floor(10000000 + Math.random() * 90000000)}`,
           email: `user${i}@example.com`,
           head_img: gender === 1 ? 
             'https://randomuser.me/api/portraits/men/' + Math.floor(Math.random() * 100) + '.jpg' : 
@@ -412,7 +412,7 @@ export default {
         real_class: '',
         gender: 1,
         duty: 0,
-        telephone: '',
+        phone: '',
         email: '',
         head_img: ''
       };
