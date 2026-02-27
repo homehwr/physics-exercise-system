@@ -139,13 +139,13 @@
           <div class="exam-list">
             <div 
               v-for="exam in activeExams" 
-              :key="exam.id" 
+              :key="exam.exam_record_id" 
               class="exam-item"
-              @click="continueExam(exam.id)"
+              @click="continueExam(exam)"
             >
               <div class="exam-info">
-                <h4 class="exam-title">{{ exam.title }}</h4>
-                <p class="exam-desc">截止时间: {{ exam.deadline }}</p>
+                <h4 class="exam-title">{{ exam.exam_title }}</h4>
+                <p class="exam-desc" v-if="exam.start_time">开始时间: {{ formatDateTime(exam.start_time) }}</p>
                 <div class="exam-progress">
                   <van-progress 
                     :percentage="exam.progress" 
@@ -156,8 +156,8 @@
                 </div>
               </div>
               <div class="exam-status">
-                <van-tag :type="exam.status === '进行中' ? 'danger' : 'warning'">
-                  {{ exam.status }}
+                <van-tag :type="getExamStatusTag(exam.status)">
+                  {{ exam.status_display }}
                 </van-tag>
               </div>
             </div>
@@ -206,22 +206,35 @@
               v-for="(exam, index) in recentExams" 
               :key="index" 
               class="exam-item"
-              @click="viewExamDetail(exam.id)"
+              @click="viewExamDetail(exam)"
             >
               <div class="exam-main">
                 <div class="exam-meta">
-                  <div class="exam-date">
-                    <span class="day">{{ exam.day }}</span>
-                    <span class="month">{{ exam.month }}</span>
+                  <div class="exam-date" v-if="exam.submit_time">
+                    <span class="day">{{ formatDay(exam.submit_time) }}</span>
+                    <span class="month">{{ formatMonth(exam.submit_time) }}</span>
+                  </div>
+                  <div class="exam-date" v-else-if="exam.start_time">
+                    <span class="day">{{ formatDay(exam.start_time) }}</span>
+                    <span class="month">{{ formatMonth(exam.start_time) }}</span>
+                  </div>
+                  <div class="exam-date" v-else>
+                    <span class="day">--</span>
+                    <span class="month">--月</span>
                   </div>
                   <div class="exam-content">
-                    <h4 class="exam-title">{{ exam.title }}</h4>
-                    <p class="exam-teacher">{{ exam.teacher }}</p>
+                    <h4 class="exam-title">{{ exam.exam_title }}</h4>
+                    <p class="exam-teacher">{{ exam.status_display }}</p>
                     <div class="exam-tags">
-                      <van-tag size="mini" type="primary">{{ exam.subject }}</van-tag>
-                      <van-tag size="mini" :type="exam.score >= 60 ? 'success' : 'danger'">
-                        {{ exam.score }}分
+                      <van-tag size="mini" type="primary">{{ getExamStatusText(exam.status) }}</van-tag>
+                      <van-tag 
+                        v-if="exam.total_score !== null" 
+                        size="mini" 
+                        :type="exam.total_score >= 60 ? 'success' : 'danger'"
+                      >
+                        {{ exam.total_score }}分
                       </van-tag>
+                      <van-tag v-else size="mini" type="default">未评分</van-tag>
                     </div>
                   </div>
                 </div>
@@ -229,10 +242,10 @@
                   <van-button 
                     size="mini" 
                     plain 
-                    :type="exam.status === '已完成' ? 'success' : 'warning'"
+                    :type="getExamButtonType(exam.status)"
                     @click.stop="handleExamAction(exam)"
                   >
-                    {{ exam.status === '已完成' ? '查看详情' : '继续答题' }}
+                    {{ getExamButtonText(exam.status) }}
                   </van-button>
                 </div>
               </div>
@@ -471,57 +484,9 @@ export default {
         timeSpent: 45
       },
       
-      // 正在进行的试卷
-      activeExams: [
-        {
-          id: 1,
-          title: '力学基础测验',
-          deadline: '2025-12-20 23:59',
-          progress: 40,
-          status: '进行中'
-        },
-        {
-          id: 2,
-          title: '期中复习卷',
-          deadline: '2025-12-22 18:00',
-          progress: 75,
-          status: '进行中'
-        }
-      ],
-      
-      // 近期试卷
-      recentExams: [
-        // {
-        //   id: 1,
-        //   title: '电磁学单元测试',
-        //   teacher: '张教授',
-        //   day: '15',
-        //   month: '12月',
-        //   subject: '电磁学',
-        //   score: 85,
-        //   status: '已完成'
-        // },
-        // {
-        //   id: 2,
-        //   title: '光学基础练习',
-        //   teacher: '李教授',
-        //   day: '13',
-        //   month: '12月',
-        //   subject: '光学',
-        //   score: 92,
-        //   status: '已完成'
-        // },
-        // {
-        //   id: 3,
-        //   title: '热力学小测',
-        //   teacher: '王教授',
-        //   day: '10',
-        //   month: '12月',
-        //   subject: '热力学',
-        //   score: 78,
-        //   status: '已完成'
-        // }
-      ],
+      // 从接口获取的数据
+      activeExams: [], // 进行中的试卷
+      recentExams: [], // 近期试卷
       
       // 知识点掌握情况
       knowledgePoints: [
@@ -570,31 +535,74 @@ export default {
     },
     
     checkLoginStatus() {
-      // 模拟检查登录状态
+      // 检查登录状态
       const token = localStorage.getItem('token');
       const user = this.$store.state.User;
       
       if (token && user) {
         this.isLoggedIn = true;
         this.userInfo = user;
-        
-        // 如果是老师，提示跳转到电脑端
-        // if (user.role === 'teacher') {
-        //   Toast('老师您好！请使用电脑端管理系统');
-        // }
       } else {
         this.isLoggedIn = false;
         this.userInfo = {};
       }
     },
     
-    loadData() {
+    async loadData() {
       this.loading = true;
       
-      // 模拟加载数据
-      setTimeout(() => {
+      try {
+        // 如果用户已登录，获取考试记录
+        if (this.isLoggedIn && this.userInfo.duty == 0) {
+          await this.fetchMyExams();
+        }
+      } catch (error) {
+        console.error('加载数据失败:', error);
+      } finally {
         this.loading = false;
-      }, 1000);
+      }
+    },
+    
+    // 获取我的考试记录
+    async fetchMyExams() {
+      try {
+        const response = await this.$axios.get(`/student-exam/my-exams?account=${this.userInfo.account}`);
+        
+        if (response.data.success) {
+          const exams = response.data.data.exams;
+          
+          // 处理进行中的试卷 (status=1)
+          this.activeExams = exams
+            .filter(exam => exam.status === 1) // status=1 为进行中
+            .map(exam => ({
+              ...exam,
+              progress: exam.total_questions > 0 
+                ? Math.round((exam.answered_questions / exam.total_questions) * 100) 
+                : 0
+            }));
+          
+          // 处理近期试卷 (已完成或已批改的试卷)
+          this.recentExams = exams
+            .filter(exam => [2, 3, 4].includes(exam.status)) // status=2,3,4 为已完成、已批改、超时交卷
+            .sort((a, b) => {
+              // 按提交时间倒序排列
+              const timeA = a.submit_time ? new Date(a.submit_time) : new Date(a.start_time || 0);
+              const timeB = b.submit_time ? new Date(b.submit_time) : new Date(b.start_time || 0);
+              return timeB - timeA;
+            })
+            .slice(0, 5); // 只显示最近5个
+            
+          console.log('获取考试记录成功:', {
+            activeExams: this.activeExams,
+            recentExams: this.recentExams
+          });
+        } else {
+          Toast(response.data.message || '获取考试记录失败');
+        }
+      } catch (error) {
+        console.error('获取考试记录失败:', error);
+        Toast('网络错误，获取考试记录失败');
+      }
     },
     
     goToLogin() {
@@ -682,24 +690,46 @@ export default {
     
     continueActiveExam() {
       if (this.activeExams.length > 0) {
-        this.continueExam(this.activeExams[0].id);
+        this.continueExam(this.activeExams[0]);
       }
     },
     
-    continueExam(examId) {
-      this.$router.push(`/exam/take/${examId}`);
+    continueExam(exam) {
+      // 继续答题，跳转到答题页面
+      this.$router.push({
+        path: `/exam-question-show`,
+        query: {
+          exam_record_id: exam.exam_record_id,
+          exam_id: exam.exam_id,
+          title: exam.exam_title
+        }
+      });
     },
     
-    viewExamDetail(examId) {
-      this.$router.push(`/exam/detail/${examId}`);
+    // 查看试卷详情
+    viewExamDetail(exam) {
+      // 跳转到试卷开始页面
+      this.$router.push(`/exam-start?exam_id=${exam.exam_id}`);
     },
     
     handleExamAction(exam) {
-      if (exam.status === '已完成') {
-        this.viewExamDetail(exam.id);
+      if ([2, 3, 4].includes(exam.status)) {
+        // 已完成/已批改/超时交卷，查看结果
+        this.viewExamResult(exam);
+      } else if (exam.status === 1) {
+        // 进行中，继续答题
+        this.continueExam(exam);
       } else {
-        this.continueExam(exam.id);
+        // 未开始，跳转到开始页面
+        this.viewExamDetail(exam);
       }
+    },
+    
+    // 查看考试结果
+    viewExamResult(exam) {
+      this.$router.push({
+        path: `/exam-result-detail?exam_record_id=${exam.exam_record_id}`
+      });
     },
     
     viewKnowledgeDetail() {
@@ -721,11 +751,115 @@ export default {
     viewUserInfo(){
       this.$router.push('/info');
     },
+    
+    // 格式化日期时间
+    formatDateTime(timestamp) {
+      if (!timestamp) return '--';
+      
+      try {
+        const date = new Date(timestamp);
+        if (isNaN(date.getTime())) {
+          return timestamp.substring(0, 16);
+        }
+        
+        const year = date.getFullYear();
+        const month = (date.getMonth() + 1).toString().padStart(2, '0');
+        const day = date.getDate().toString().padStart(2, '0');
+        const hours = date.getHours().toString().padStart(2, '0');
+        const minutes = date.getMinutes().toString().padStart(2, '0');
+        
+        return `${year}-${month}-${day} ${hours}:${minutes}`;
+      } catch (error) {
+        console.error('日期格式化错误:', error);
+        return timestamp;
+      }
+    },
+    
+    // 格式化日
+    formatDay(timestamp) {
+      if (!timestamp) return '--';
+      
+      try {
+        const date = new Date(timestamp);
+        if (isNaN(date.getTime())) {
+          return '--';
+        }
+        
+        return date.getDate().toString();
+      } catch (error) {
+        console.error('日期格式化错误:', error);
+        return '--';
+      }
+    },
+    
+    // 格式化月
+    formatMonth(timestamp) {
+      if (!timestamp) return '--月';
+      
+      try {
+        const date = new Date(timestamp);
+        if (isNaN(date.getTime())) {
+          return '--月';
+        }
+        
+        return (date.getMonth() + 1) + '月';
+      } catch (error) {
+        console.error('日期格式化错误:', error);
+        return '--月';
+      }
+    },
+    
+    // 获取考试状态标签类型
+    getExamStatusTag(status) {
+      const statusMap = {
+        0: 'default',   // 未开始
+        1: 'danger',    // 进行中
+        2: 'primary',   // 已交卷
+        3: 'success',   // 已批改
+        4: 'warning'    // 超时交卷
+      };
+      return statusMap[status] || 'default';
+    },
+    
+    // 获取考试状态文本
+    getExamStatusText(status) {
+      const statusMap = {
+        0: '未开始',
+        1: '进行中',
+        2: '已交卷',
+        3: '已批改',
+        4: '超时交卷'
+      };
+      return statusMap[status] || '未知';
+    },
+    
+    // 获取考试按钮类型
+    getExamButtonType(status) {
+      if ([2, 3, 4].includes(status)) {
+        return 'success';  // 已完成/已批改/超时交卷
+      } else if (status === 1) {
+        return 'warning';  // 进行中
+      } else {
+        return 'primary';  // 未开始
+      }
+    },
+    
+    // 获取考试按钮文本
+    getExamButtonText(status) {
+      if ([2, 3, 4].includes(status)) {
+        return '查看结果';  // 已完成/已批改/超时交卷
+      } else if (status === 1) {
+        return '继续答题';  // 进行中
+      } else {
+        return '开始答题';  // 未开始
+      }
+    }
   }
 };
 </script>
 
 <style scoped>
+/* 保持原有的样式不变 */
 .exam-home-page {
   background: linear-gradient(135deg, #f5f7fa 0%, #e4edf9 100%);
   min-height: 100vh;

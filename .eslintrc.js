@@ -22,6 +22,7 @@ module.exports = {
     'vue/multi-word-component-names': 'off',
     'vue/no-unused-components' : 'off',
     'vue/no-parsing-error' : 'off',
+    'vue/no-use-v-if-with-v-for' : 'off',
 
     // JavaScript相关
     'no-unused-vars': 'warn',
@@ -35,6 +36,7 @@ module.exports = {
     'semi': ['warn', 'never'],                        // 分号使用改为警告
     'no-console': 'off', // 完全禁用
     'no-useless-escape': 'off',
-    'vue/no-unused-vars': 'off'
+    'vue/no-unused-vars': 'off',
+    'no-unreachable' : 'off'
   },
 };

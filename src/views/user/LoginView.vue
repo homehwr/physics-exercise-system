@@ -33,7 +33,7 @@
             ></el-input>
             <img
               :src="verifyImgUrl"
-              @click="refreshCaptcha"
+              @click="getCaptcha"
               height="38px"
               class="captcha-img"
             />
@@ -72,14 +72,16 @@ export default {
         code: "",
       },
       remember: false,
-      verifyImgUrl: this.$apiUrl + '/image/code',
-      rememberPwd: false
+      verifyImgUrl: '',
+      rememberPwd: false,
+      captchaKey: ''
     };
   },
   created() {
     this.getExistToken();
   },
   mounted() {
+    this.getCaptcha();
     window.addEventListener("keydown", this.keyDown);
   },
   beforeDestroy() {
@@ -105,6 +107,7 @@ export default {
       if (localStorage.getItem('ACCOUNT') && localStorage.getItem('PASSWORD')){
         this.userInfo.account = localStorage.getItem('ACCOUNT');
         this.userInfo.password = localStorage.getItem('PASSWORD');
+        this.rememberPwd = true;
       }
     },
     keyDown(e) {
@@ -116,22 +119,20 @@ export default {
       this.$store.commit('SET_USER', data);
       localStorage.setItem('user', JSON.stringify(data));
     },
-    refreshCaptcha() {
-      this.verifyImgUrl = `${this.$apiUrl}/image/code?t=${Date.now()}`;
-    },
     async login() {
       try {
         const response = await this.$axios.post("/login/", {
           account: this.userInfo.account,
           password: this.userInfo.password,
           code: this.userInfo.code,
+          code_key: this.captchaKey,
           remember: this.remember
         });
 
         if (response.data.status === "error") {
           this.$message.error(response.data.message);
           if (response.data.message.includes('验证码')) {
-            this.refreshCaptcha();
+            this.getCaptcha();
           }
         } else if (response.data.status === 'success') {
           if (this.rememberPwd){
@@ -157,7 +158,22 @@ export default {
         console.error('登录失败:', error);
         this.$message.error('登录失败，请稍后再试');
       }
-    }
+    },
+    async getCaptcha() {
+      try {
+        const response = await this.$axios.get('/image/code');
+        
+        if (response.data.status === 'success') {
+          this.verifyImgUrl = response.data.image;
+          this.captchaKey = response.data.code_key;
+        } else {
+          this.$message.error('获取验证码失败');
+        }
+      } catch (error) {
+        console.error('获取验证码失败:', error);
+        this.$message.error('获取验证码失败');
+      }
+    },
   }
 };
 </script>

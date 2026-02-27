@@ -51,12 +51,18 @@ axios.interceptors.request.use(function (config) {
   config.headers['X-API-Timestamp'] = timestamp;
   config.headers['X-API-Signature'] = signature;
   config.headers['X-API-Nonce'] = nonce;
-  
-  // 添加 CSRF 令牌
-  const csrftoken = getCookie('csrftoken');
-  if (csrftoken) {
-    config.headers['X-CSRFToken'] = csrftoken;
+
+  // 添加Token
+  const token = localStorage.getItem('token');
+  if (token) {
+    config.headers['Authorization'] = `Bearer ${token}`;
   }
+
+  // 添加 CSRF 令牌
+  // const csrftoken = getCookie('csrftoken');
+  // if (csrftoken) {
+  //   config.headers['X-CSRFToken'] = csrftoken;
+  // }
   
   // 调试输出
   // console.log("Frontend sign string:", signString);
@@ -66,6 +72,28 @@ axios.interceptors.request.use(function (config) {
 }, function (error) {
   return Promise.reject(error);
 });
+
+// 添加响应拦截器处理Token过期
+axios.interceptors.response.use(
+  response => {
+    return response;
+  },
+  error => {
+    if (error.response) {
+      if (error.response.status === 401) {
+        // Token失效，清除本地存储并跳转到登录页
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        
+        // 如果当前不是登录页，则跳转到登录页
+        if (!window.location.pathname.includes('/login')) {
+          window.location.href = '/login';
+        }
+      }
+    }
+    return Promise.reject(error);
+  }
+);
 
 // 获取 cookie 函数
 function getCookie(name) {

@@ -128,6 +128,26 @@ const routes = [
     name: 'scan',
     component: () => import(/* webpackChunkName: "student" */ '../views/student/ScanPage.vue')
   },
+  {
+    path: '/exam-start',
+    name: 'exam-start',
+    component: () => import(/* webpackChunkName: "student" */ '../views/student/ExamStart.vue') 
+  },
+  {
+    path: '/exam-question-show',
+    name: 'exam-question-show',
+    component: () => import(/* webpackChunkName: "student" */ '../views/student/ExamQuestionShow.vue') 
+  },
+  {
+    path: '/exam-result',
+    name: 'exam-result',
+    component: () => import(/* webpackChunkName: "student" */ '../views/student/ExamResult.vue') 
+  },
+  {
+    path: '/exam-result-detail',
+    name: 'exam-result-detail',
+    component: () => import(/* webpackChunkName: "student" */ '../views/student/ExamResultDetail.vue') 
+  }
 ];
 
 const router = new VueRouter({
