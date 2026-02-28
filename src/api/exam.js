@@ -19,7 +19,8 @@ export function saveExam(data) {
     method: 'post',
     data: data,
     headers: {
-      'Content-Type': 'application/json'
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${localStorage.getItem("token")}`
     }
   }).then(response => {
     console.log('saveExam 响应:', response.data)

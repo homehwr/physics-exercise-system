@@ -303,7 +303,8 @@ export default {
       // 实际项目中应调用API保存用户信息
       this.$axios.put(`/user/updateUserInfo?uid=${this.$store.state.User.uid}`, user, {
         headers: {
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${localStorage.getItem("token")}`
         }
       }).then(() => {
 

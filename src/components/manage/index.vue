@@ -415,7 +415,7 @@
     <!-- 页面底部 -->
     <div class="dashboard-footer">
       <div class="footer-content">
-        <p>随机参数课堂测评系统 数据中台 v1.0 | © 2026 黄文瑞 | 物电学院 毕业设计 | 最后更新: {{ formattedTimestamp }}</p>
+        <p>随机参数课堂测评系统 数据中台 v1.0 | © 2026 黄文瑞 毕业设计 | 最后更新: {{ formattedTimestamp }}</p>
         <p>当前用户: {{ overviewData?.user_info?.username }} ({{ overviewData?.user_info?.class || '未设置班级' }})</p>
       </div>
     </div>

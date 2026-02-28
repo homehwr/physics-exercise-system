@@ -457,7 +457,8 @@ export default {
           // 实际API调用
           this.$axios.put(`/user/updateUserInfo?uid=${this.$store.state.User.uid}`, userData, {
             headers: {
-              'Content-Type': 'application/json'
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${localStorage.getItem("token")}`
             }
           })
             .then(() => {
