@@ -56,7 +56,7 @@
         >
           <el-menu-item index="/manage/index">
             <i class="el-icon-s-home"></i>
-            <span slot="title">控制面板</span>
+            <span slot="title">数据中台</span>
           </el-menu-item>
           
           <el-submenu index="2">

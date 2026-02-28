@@ -17,6 +17,7 @@ Vue.config.productionTip = false;
 
 import { setAxiosInstance } from '@/api/knowledge';
 import { setAxiosInstance2 } from '@/api/exam';
+import { setAxiosInstance3 } from '@/api/teacher_dashboard';
 
 const testUrl = 'http://localhost:8000';
 
@@ -112,6 +113,7 @@ function getCookie(name) {
 }
 setAxiosInstance(axios);
 setAxiosInstance2(axios);
+setAxiosInstance3(axios);
 
 axios.defaults.withCredentials = true; // 跨域请求发送cookies
 Vue.prototype.$axios = axios;

@@ -136,6 +136,7 @@
                   :key="kIndex"
                   size="mini"
                   type="info"
+                  class="more-tag-before"
                 >
                   {{ knowledge.name }}
                 </van-tag>
@@ -1208,6 +1209,10 @@ export default {
   flex-wrap: wrap;
   gap: 4px;
   align-items: center;
+}
+
+.more-tag-before {
+  color: #1a5fb4;
 }
 
 .more-tag {

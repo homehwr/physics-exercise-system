@@ -38,17 +38,17 @@ const routes = [
     path: '/manage',
     name: 'manage',
     component: () => import(/* webpackChunkName: "manage" */ '../components/manage/bar.vue'),
-    // redirect: "/manage/index",
+    redirect: "/manage/index",
     children: [
       {
         path: 'adminProfile',
         name: 'adminProfile',
         component: () => import(/* webpackChunkName: "manage" */ '../views/user/AdminProfile.vue')
       },
-      // {
-      //   path: "index",
-      //   component: () => import(/* webpackChunkName: "manage" */ "../components/manage/index.vue")
-      // },
+      {
+        path: "index",
+        component: () => import(/* webpackChunkName: "manage" */ "../components/manage/index.vue")
+      },
       {
         path: "UserList",
         component: () => import(/* webpackChunkName: "manage" */ "../components/manage/UserList.vue")

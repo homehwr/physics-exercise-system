@@ -1,4 +1,3 @@
-<!-- components/manage/creatExam/ExamList.vue -->
 <template>
   <div class="exam-list-container">
     <!-- 搜索和操作栏 -->
@@ -121,9 +120,9 @@
           </template>
         </el-table-column>
         
-        <el-table-column label="操作" width="200" fixed="right">
+        <el-table-column label="操作" width="280" fixed="right">
           <template slot-scope="scope">
-            <el-button style="margin-right: 3px;"
+            <el-button
               type="text"
               size="small"
               @click="handleEdit(scope.row)"
@@ -132,7 +131,7 @@
               编辑
             </el-button>
             
-            <el-button style="margin-right: 3px;"
+            <el-button
               type="text"
               size="small"
               @click="handleManageQuestions(scope.row)"
@@ -141,13 +140,26 @@
               题目
             </el-button>
             
-            <el-button style="margin-right: 10px;"
+            <el-button
               type="text"
               size="small"
               @click="handlePreview(scope.row)"
             >
               预览
             </el-button>
+
+            <!-- 生成二维码按钮（仅对已发布试卷显示） -->
+            <el-button
+              v-if="scope.row.status === 1"
+              type="text"
+              size="small"
+              @click="generateQRCode(scope.row)"
+              style="color: #67C23A;"
+            >
+              <i class="el-icon-camera-solid" style="margin-right: 3px;"></i>
+              二维码
+            </el-button>
+            &nbsp;
             
             <el-dropdown @command="handleCommand($event, scope.row)">
               <el-button type="text" size="small">
@@ -216,6 +228,126 @@
           </el-button>
         </span>
       </el-dialog>
+
+      <!-- 二维码生成对话框 -->
+      <el-dialog
+        title="试卷二维码"
+        :visible.sync="qrcodeDialogVisible"
+        width="500px"
+        :close-on-click-modal="false"
+        custom-class="qrcode-dialog"
+      >
+        <div v-if="currentExam" class="qrcode-content">
+          <!-- 试卷信息 -->
+          <div class="exam-info">
+            <h3 class="exam-title">{{ currentExam.title }}</h3>
+            <div class="exam-details">
+              <div class="detail-item">
+                <i class="el-icon-document"></i>
+                <span>试卷ID: {{ currentExam.exam_id }}</span>
+              </div>
+              <div class="detail-item">
+                <i class="el-icon-time"></i>
+                <span>时长: {{ currentExam.time_limit }}分钟</span>
+              </div>
+              <div class="detail-item">
+                <i class="el-icon-edit-outline"></i>
+                <span>题目数: {{ currentExam.question_count }}题</span>
+              </div>
+              <div class="detail-item">
+                <i class="el-icon-star-off"></i>
+                <span>总分: {{ currentExam.total_score }}分</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 二维码显示区域 -->
+          <div class="qrcode-section">
+            <div class="qrcode-container" ref="qrcodeContainer">
+              <!-- 二维码背景 -->
+              <div class="qrcode-bg">
+                <!-- 二维码图片 -->
+                <div v-if="qrcodeDataUrl" class="qrcode-image">
+                  <img :src="qrcodeDataUrl" alt="试卷二维码" />
+                </div>
+                
+                <!-- 下载区域 -->
+                <div v-if="qrcodeDataUrl" class="qrcode-overlay">
+                  <div class="exam-info-overlay">
+                    <div class="overlay-title">扫码答题</div>
+                    <div class="overlay-subtitle">{{ currentExam.title }}</div>
+                  </div>
+                  <div class="qrcode-url">
+                    <el-input
+                      v-model="examUrl"
+                      readonly
+                      size="small"
+                      class="url-input"
+                    >
+                      <template slot="append">
+                        <el-button
+                          size="small"
+                          @click="copyUrl"
+                          icon="el-icon-document-copy"
+                        ></el-button>
+                      </template>
+                    </el-input>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 使用说明 -->
+            <div class="instructions">
+              <h4><i class="el-icon-info"></i> 使用说明</h4>
+              <ul>
+                <li>将此二维码投影到大屏幕，让学生扫码进入考试</li>
+                <li>学生扫码后可直接进入答题页面</li>
+                <li>二维码包含试卷链接，可直接分享</li>
+                <li>支持保存二维码到本地，方便打印分发</li>
+              </ul>
+            </div>
+          </div>
+
+          <!-- 操作按钮 -->
+          <div class="action-buttons">
+            <el-button
+              type="primary"
+              @click="downloadQRCode"
+              icon="el-icon-download"
+              :loading="downloading"
+            >
+              下载二维码
+            </el-button>
+            <el-button
+              @click="printQRCode"
+              icon="el-icon-printer"
+            >
+              打印
+            </el-button>
+            <el-button
+              @click="copyUrl"
+              icon="el-icon-document-copy"
+            >
+              复制链接
+            </el-button>
+            <el-button
+              @click="shareQRCode"
+              icon="el-icon-share"
+            >
+              分享
+            </el-button>
+          </div>
+
+          <!-- 提示信息 -->
+          <div class="tips">
+            <p><i class="el-icon-warning"></i> 提示：二维码有效期与试卷状态相关，试卷结束后二维码将失效</p>
+          </div>
+        </div>
+        <span slot="footer" class="dialog-footer">
+          <el-button @click="qrcodeDialogVisible = false">关闭</el-button>
+        </span>
+      </el-dialog>
       
       <!-- 分页 -->
       <el-pagination
@@ -235,6 +367,8 @@
 <script>
 import { getExamList, deleteExamPaper, publishExam, endExam, copyExam } from '@/api/exam';
 import { formatShortDate } from '@/utils/date';
+import QRCode from 'qrcode';
+import html2canvas from 'html2canvas';
 
 export default {
   name: 'ExamList',
@@ -257,7 +391,13 @@ export default {
       copyingExam: null,
       copyLoading: false,
       copyQuestions: true,
-      resetStatus: true
+      resetStatus: true,
+      // 二维码相关
+      qrcodeDialogVisible: false,
+      currentExam: null,
+      qrcodeDataUrl: '',
+      examUrl: '',
+      downloading: false
     }
   },
   created() {
@@ -325,6 +465,173 @@ export default {
     // 预览
     handlePreview(exam) {
       this.$router.push(`/exam/preview/${exam.exam_id}`)
+    },
+    
+    // 生成二维码
+    async generateQRCode(exam) {
+      try {
+        this.currentExam = exam;
+        
+        // 构建试卷链接
+        // http://localhost:8080/exam-start?exam_id=12
+        const baseUrl = window.location.origin;
+        this.examUrl = `${baseUrl}/exam-start?exam_id=${exam.exam_id}`;
+        
+        // 生成二维码
+        this.qrcodeDataUrl = await QRCode.toDataURL(this.examUrl, {
+          width: 300,
+          margin: 2,
+          color: {
+            dark: '#303133', // 深色点颜色
+            light: '#FFFFFF' // 背景色
+          }
+        });
+        
+        this.qrcodeDialogVisible = true;
+        
+        this.$message.success('二维码生成成功');
+      } catch (error) {
+        console.error('生成二维码失败:', error);
+        this.$message.error('生成二维码失败');
+      }
+    },
+    
+    // 下载二维码
+    async downloadQRCode() {
+      try {
+        this.downloading = true;
+        
+        // 获取二维码容器
+        const container = this.$refs.qrcodeContainer;
+        
+        if (!container) {
+          throw new Error('二维码容器不存在');
+        }
+        
+        // 使用html2canvas将二维码容器转换为图片
+        const canvas = await html2canvas(container, {
+          backgroundColor: '#ffffff',
+          scale: 2, // 提高图片质量
+          useCORS: true
+        });
+        
+        // 创建下载链接
+        const link = document.createElement('a');
+        const timestamp = new Date().getTime();
+        const filename = `exam_qrcode_${this.currentExam.exam_id}_${timestamp}.png`;
+        
+        link.href = canvas.toDataURL('image/png');
+        link.download = filename;
+        link.click();
+        
+        this.$message.success('二维码下载成功');
+      } catch (error) {
+        console.error('下载二维码失败:', error);
+        this.$message.error('下载二维码失败');
+      } finally {
+        this.downloading = false;
+      }
+    },
+    
+    // 打印二维码
+    printQRCode() {
+      const printContent = `
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <title>试卷二维码 - ${this.currentExam.title}</title>
+          <style>
+            body { font-family: Arial, sans-serif; padding: 20px; }
+            .print-container { text-align: center; }
+            .exam-info { margin-bottom: 20px; }
+            .exam-title { font-size: 18px; font-weight: bold; margin-bottom: 10px; }
+            .qrcode-image { margin: 20px 0; }
+            .qrcode-image img { width: 300px; height: 300px; }
+            .exam-url { font-size: 12px; color: #666; margin-top: 10px; }
+            .instructions { font-size: 12px; text-align: left; margin-top: 20px; }
+            .instructions h4 { margin-bottom: 10px; }
+            .instructions ul { margin: 0; padding-left: 20px; }
+            .instructions li { margin-bottom: 5px; }
+          </style>
+        </head>
+        <body>
+          <div class="print-container">
+            <div class="exam-info">
+              <h2>${this.currentExam.title}</h2>
+              <p>试卷ID: ${this.currentExam.exam_id} | 时长: ${this.currentExam.time_limit}分钟</p>
+            </div>
+            <div class="qrcode-image">
+              <img src="${this.qrcodeDataUrl}" alt="试卷二维码" />
+            </div>
+            <div class="exam-url">
+              <p>考试链接: ${this.examUrl}</p>
+              <p>使用说明: 学生扫码后可直接进入考试</p>
+            </div>
+            <div class="instructions">
+              <h4>使用说明:</h4>
+              <ul>
+                <li>将此二维码展示给学生，使用手机扫码进入考试</li>
+                <li>确保手机网络连接正常</li>
+                <li>扫码后请仔细阅读考试说明</li>
+                <li>考试过程中请勿退出页面</li>
+              </ul>
+            </div>
+          </div>
+        </body>
+        </html>
+      `;
+      
+      const printWindow = window.open('', '_blank');
+      printWindow.document.open();
+      printWindow.document.write(printContent);
+      printWindow.document.close();
+      
+      // 等待图片加载完成后打印
+      printWindow.onload = function() {
+        printWindow.focus();
+        printWindow.print();
+        printWindow.close();
+      };
+    },
+    
+    // 复制链接
+    copyUrl() {
+      const textarea = document.createElement('textarea');
+      textarea.value = this.examUrl;
+      document.body.appendChild(textarea);
+      textarea.select();
+      
+      try {
+        const successful = document.execCommand('copy');
+        if (successful) {
+          this.$message.success('链接已复制到剪贴板');
+        } else {
+          throw new Error('复制失败');
+        }
+      } catch (err) {
+        console.error('复制失败:', err);
+        this.$message.error('复制失败');
+      } finally {
+        document.body.removeChild(textarea);
+      }
+    },
+    
+    // 分享二维码
+    shareQRCode() {
+      if (navigator.share) {
+        navigator.share({
+          title: this.currentExam.title,
+          text: `扫码参加考试: ${this.currentExam.title}`,
+          url: this.examUrl
+        })
+        .then(() => this.$message.success('分享成功'))
+        .catch(err => {
+          console.error('分享失败:', err);
+          this.$message.warning('分享被取消');
+        });
+      } else {
+        this.$message.warning('当前浏览器不支持分享功能');
+      }
     },
     
     // 更多操作
@@ -562,6 +869,224 @@ export default {
   .pagination {
     margin-top: 20px;
     text-align: right;
+  }
+
+  // 二维码对话框样式
+  .qrcode-content {
+    .exam-info {
+      text-align: center;
+      margin-bottom: 20px;
+      
+      .exam-title {
+        font-size: 18px;
+        font-weight: bold;
+        color: #303133;
+        margin-bottom: 15px;
+      }
+      
+      .exam-details {
+        display: flex;
+        justify-content: center;
+        flex-wrap: wrap;
+        gap: 15px;
+        
+        .detail-item {
+          display: flex;
+          align-items: center;
+          font-size: 12px;
+          color: #606266;
+          background: #f5f7fa;
+          padding: 6px 12px;
+          border-radius: 4px;
+          
+          i {
+            margin-right: 5px;
+            color: #409EFF;
+          }
+        }
+      }
+    }
+    
+    .qrcode-section {
+      margin: 20px 0;
+      
+      .qrcode-container {
+        .qrcode-bg {
+          background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+          border-radius: 12px;
+          padding: 30px;
+          position: relative;
+          overflow: hidden;
+          box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+          
+          &::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+          }
+          
+          .qrcode-image {
+            position: relative;
+            z-index: 1;
+            margin: 0 auto;
+            width: 300px;
+            height: 300px;
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+            
+            img {
+              width: 100%;
+              height: 100%;
+              object-fit: contain;
+            }
+          }
+          
+          .qrcode-overlay {
+            position: relative;
+            z-index: 1;
+            margin-top: 20px;
+            
+            .exam-info-overlay {
+              text-align: center;
+              color: white;
+              margin-bottom: 15px;
+              
+              .overlay-title {
+                font-size: 20px;
+                font-weight: bold;
+                margin-bottom: 5px;
+              }
+              
+              .overlay-subtitle {
+                font-size: 14px;
+                opacity: 0.9;
+              }
+            }
+            
+            .qrcode-url {
+              .url-input {
+                ::v-deep .el-input-group__append {
+                  background: #409EFF;
+                  border-color: #409EFF;
+                  color: white;
+                  
+                  .el-button {
+                    color: white;
+                    
+                    &:hover {
+                      background: rgba(255, 255, 255, 0.1);
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+      
+      .instructions {
+        margin-top: 20px;
+        padding: 15px;
+        background: #f8f9fa;
+        border-radius: 8px;
+        border-left: 4px solid #409EFF;
+        
+        h4 {
+          margin: 0 0 10px 0;
+          color: #303133;
+          display: flex;
+          align-items: center;
+          
+          i {
+            margin-right: 8px;
+            color: #409EFF;
+          }
+        }
+        
+        ul {
+          margin: 0;
+          padding-left: 20px;
+          
+          li {
+            margin-bottom: 8px;
+            font-size: 12px;
+            color: #606266;
+            line-height: 1.1;
+          }
+        }
+      }
+    }
+    
+    .action-buttons {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      margin: 20px 0;
+      flex-wrap: wrap;
+    }
+    
+    .tips {
+      padding: 10px 15px;
+      background: #fff6e6;
+      border-radius: 6px;
+      border-left: 4px solid #e6a23c;
+      font-size: 12px;
+      color: #e6a23c;
+      
+      p {
+        margin: 0;
+        display: flex;
+        align-items: center;
+        
+        i {
+          margin-right: 8px;
+        }
+      }
+    }
+  }
+}
+
+// 对话框自定义样式
+::v-deep .qrcode-dialog {
+  .el-dialog {
+    border-radius: 12px;
+    overflow: hidden;
+    
+    .el-dialog__header {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      padding: 20px;
+      
+      .el-dialog__title {
+        color: white;
+        font-weight: bold;
+      }
+      
+      .el-dialog__headerbtn {
+        .el-dialog__close {
+          color: white;
+          
+          &:hover {
+            color: rgba(255, 255, 255, 0.8);
+          }
+        }
+      }
+    }
+    
+    .el-dialog__body {
+      padding: 30px;
+    }
+    
+    .el-dialog__footer {
+      padding: 20px;
+      border-top: 1px solid #ebeef5;
+    }
   }
 }
 </style>

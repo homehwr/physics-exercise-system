@@ -1,5 +1,10 @@
 <template>
   <div class="exam-home-page">
+    <!-- 全局加载动画 -->
+    <div class="loading-overlay" v-if="loading">
+      <van-loading size="24px" color="#3498db" vertical>加载中...</van-loading>
+    </div>
+    
     <!-- 顶部学院信息栏 -->
     <div class="university-header">
       <div class="header-background">
@@ -48,21 +53,66 @@
     
     <!-- 主内容区 -->
     <div class="main-content">
-      <!-- 平台数据卡片 -->
+      <!-- 平台数据概览卡片 -->
       <div class="stats-card">
-        <h3><van-icon name="bar-chart-o" color="#3498db" /> 系统数据概览</h3>
-        <div class="stats-grid">
-          <div class="stat-item">
-            <div class="stat-value">{{ stats.totalExams }}</div>
-            <div class="stat-label">总试卷数</div>
+        <div class="stats-header">
+          <van-icon name="bar-chart-o" color="#3498db" size="20px" />
+          <h3>系统数据概览</h3>
+        </div>
+        <div class="stats-content">
+          <div class="stat-grid">
+            <div class="stat-item">
+              <div class="stat-icon exam">
+                <van-icon name="description" color="#3498db" size="20px" />
+              </div>
+              <div class="stat-info">
+                <div class="stat-value">{{ systemStats.total_exams || 0 }}</div>
+                <div class="stat-label">总试卷数</div>
+              </div>
+            </div>
+            <div class="stat-item">
+              <div class="stat-icon student">
+                <van-icon name="friends-o" color="#2ecc71" size="20px" />
+              </div>
+              <div class="stat-info">
+                <div class="stat-value">{{ systemStats.total_students || 0 }}</div>
+                <div class="stat-label">学生总数</div>
+              </div>
+            </div>
+            <div class="stat-item">
+              <div class="stat-icon question">
+                <van-icon name="todo-list-o" color="#f39c12" size="20px" />
+              </div>
+              <div class="stat-info">
+                <div class="stat-value">{{ systemStats.total_questions || 0 }}</div>
+                <div class="stat-label">总题目数</div>
+              </div>
+            </div>
+            <div class="stat-item">
+              <div class="stat-icon record">
+                <van-icon name="notes-o" color="#9b59b6" size="20px" />
+              </div>
+              <div class="stat-info">
+                <div class="stat-value">{{ systemStats.total_exam_records || 0 }}</div>
+                <div class="stat-label">考试记录</div>
+              </div>
+            </div>
           </div>
-          <div class="stat-item">
-            <div class="stat-value">{{ stats.activeStudents }}</div>
-            <div class="stat-label">活跃学生</div>
-          </div>
-          <div class="stat-item">
-            <div class="stat-value">{{ stats.totalQuestions }}</div>
-            <div class="stat-label">总题目数</div>
+          
+          <!-- 今日数据 -->
+          <div class="today-stats" v-if="systemStats.today_stats">
+            <div class="today-item">
+              <span class="today-label">今日考试</span>
+              <span class="today-value">{{ systemStats.today_stats.today_scheduled_exams || 0 }}</span>
+            </div>
+            <div class="today-item">
+              <span class="today-label">今日已结束</span>
+              <span class="today-value">{{ systemStats.today_stats.today_completed_exams || 0 }}</span>
+            </div>
+            <div class="today-item">
+              <span class="today-label">今日完成</span>
+              <span class="today-value">{{ systemStats.today_stats.today_active_exams || 0 }}</span>
+            </div>
           </div>
         </div>
       </div>
@@ -71,59 +121,107 @@
       <div v-if="isLoggedIn && userInfo.duty == 0">
         <!-- 今日学习情况卡片 -->
         <div class="today-card">
-          <div class="card-header">
-            <h3><van-icon name="clock-o" color="#3498db" /> 今日学习情况</h3>
-            <div class="status-badge" v-if="todayStats.completed > 0">
-              <van-tag type="success">已完成</van-tag>
-            </div>
-            <van-tag v-else type="warning" plain>未开始</van-tag>
+          <div class="today-header">
+            <van-icon name="clock-o" color="#3498db" size="20px" />
+            <h3>今日学习情况</h3>
+            <div class="today-date">{{ getCurrentDate() }}</div>
           </div>
           
-          <div class="stats-container">
-            <div class="stat-circle">
-              <div class="circle-progress">
-                <van-circle
-                  v-model="todayStats.progress"
-                  :rate="todayStats.progress"
-                  :speed="100"
-                  :text="todayStats.progress + '%'"
-                  size="80px"
-                  stroke-width="8"
-                  color="#3498db"
-                />
-              </div>
-              <p class="progress-label">完成进度</p>
+          <div class="today-content" v-if="dailyStats.learning_summary">
+            <!-- 进度环 -->
+            <div class="progress-section">
+              <van-circle
+                v-model="dailyProgress"
+                :rate="dailyProgress"
+                :speed="100"
+                :stroke-width="60"
+                :size="100"
+                :text="`${dailyProgress}%`"
+                color="#3498db"
+              />
+              <div class="progress-label">完成进度</div>
             </div>
             
-            <div class="today-details">
-              <div class="detail-item">
-                <div class="detail-icon correct">
-                  <van-icon name="checked" size="20px" color="#2ecc71" />
+            <!-- 学习数据 -->
+            <div class="study-stats">
+              <div class="study-stat">
+                <div class="stat-icon correct">
+                  <van-icon name="checked" size="16px" color="#2ecc71" />
                 </div>
-                <div class="detail-content">
-                  <div class="detail-value">{{ todayStats.correct }}</div>
-                  <div class="detail-label">正确题数</div>
-                </div>
-              </div>
-              
-              <div class="detail-item">
-                <div class="detail-icon wrong">
-                  <van-icon name="cross" size="20px" color="#e74c3c" />
-                </div>
-                <div class="detail-content">
-                  <div class="detail-value">{{ todayStats.wrong }}</div>
-                  <div class="detail-label">错误题数</div>
+                <div class="stat-info">
+                  <div class="stat-value">{{ dailyStats.answer_summary?.correct_answers || 0 }}</div>
+                  <div class="stat-label">正确题数</div>
                 </div>
               </div>
               
-              <div class="detail-item">
-                <div class="detail-icon time">
-                  <van-icon name="clock" size="20px" color="#f39c12" />
+              <div class="study-stat">
+                <div class="stat-icon wrong">
+                  <van-icon name="close" size="16px" color="#e74c3c" />
                 </div>
-                <div class="detail-content">
-                  <div class="detail-value">{{ todayStats.timeSpent }}</div>
-                  <div class="detail-label">用时(分钟)</div>
+                <div class="stat-info">
+                  <div class="stat-value">{{ dailyStats.answer_summary?.incorrect_answers || 0 }}</div>
+                  <div class="stat-label">错误题数</div>
                 </div>
+              </div>
+              
+              <div class="study-stat">
+                <div class="stat-icon time">
+                  <van-icon name="clock" size="16px" color="#f39c12" />
+                </div>
+                <div class="stat-info">
+                  <div class="stat-value">{{ dailyStats.learning_summary?.formatted_study_time || '0分钟' }}</div>
+                  <div class="stat-label">学习时间</div>
+                </div>
+              </div>
+              
+              <div class="study-stat">
+                <div class="stat-icon rate">
+                  <van-icon name="chart-trending-o" size="16px" color="#3498db" />
+                </div>
+                <div class="stat-info">
+                  <div class="stat-value">{{ dailyStats.answer_summary?.accuracy_rate || 0 }}%</div>
+                  <div class="stat-label">正确率</div>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          <!-- 知识点摘要 -->
+          <div class="knowledge-summary" v-if="dailyStats.knowledge_summary && dailyStats.knowledge_summary.length > 0">
+            <h4>知识点掌握</h4>
+            <div class="knowledge-items">
+              <div 
+                v-for="(knowledge, index) in dailyStats.knowledge_summary" 
+                :key="index" 
+                class="knowledge-item"
+              >
+                <div class="knowledge-name">{{ knowledge.name }}</div>
+                <div class="knowledge-progress">
+                  <van-progress 
+                    :percentage="knowledge.mastery_rate" 
+                    stroke-width="4" 
+                    :color="getMasteryColor(knowledge.mastery_rate)"
+                  />
+                  <span class="mastery-rate">{{ knowledge.mastery_rate }}%</span>
+                </div>
+                <span class="mastery-level" :class="getLevelClass(knowledge.level)">
+                  {{ knowledge.level }}
+                </span>
+              </div>
+            </div>
+          </div>
+          
+          <!-- 学习建议 -->
+          <div class="study-tips" v-if="dailyStats.tips && dailyStats.tips.length > 0">
+            <h4>学习建议</h4>
+            <div class="tips-list">
+              <div 
+                v-for="(tip, index) in dailyStats.tips" 
+                :key="index" 
+                class="tip-item"
+              >
+                <van-icon name="bulb-o" size="14px" color="#f39c12" />
+                <span>{{ tip }}</span>
               </div>
             </div>
           </div>
@@ -132,8 +230,19 @@
         <!-- 正在进行的试卷 -->
         <div class="active-exam-card" v-if="activeExams.length > 0">
           <div class="card-header">
-            <h3><van-icon name="todo-list-o" color="#e74c3c" /> 进行中的试卷</h3>
-            <van-button size="mini" plain type="danger" @click="continueActiveExam">继续答题</van-button>
+            <div class="header-left">
+              <van-icon name="todo-list-o" color="#e74c3c" size="20px" />
+              <h3>进行中的试卷</h3>
+            </div>
+            <van-button 
+              size="mini" 
+              plain 
+              type="danger" 
+              @click="continueActiveExam"
+              v-if="activeExams.length > 0"
+            >
+              继续答题
+            </van-button>
           </div>
           
           <div class="exam-list">
@@ -145,18 +254,21 @@
             >
               <div class="exam-info">
                 <h4 class="exam-title">{{ exam.exam_title }}</h4>
-                <p class="exam-desc" v-if="exam.start_time">开始时间: {{ formatDateTime(exam.start_time) }}</p>
+                <p class="exam-time" v-if="exam.start_time">
+                  <van-icon name="clock-o" size="12px" />
+                  开始时间: {{ formatDateTime(exam.start_time) }}
+                </p>
                 <div class="exam-progress">
                   <van-progress 
                     :percentage="exam.progress" 
-                    stroke-width="4" 
+                    stroke-width="6" 
                     color="#3498db"
                   />
-                  <span class="progress-text">{{ exam.progress }}%</span>
+                  <span class="progress-text">已完成: {{ exam.answered_questions }}/{{ exam.total_questions }}</span>
                 </div>
               </div>
               <div class="exam-status">
-                <van-tag :type="getExamStatusTag(exam.status)">
+                <van-tag :type="getExamStatusTag(exam.status)" size="medium">
                   {{ exam.status_display }}
                 </van-tag>
               </div>
@@ -197,8 +309,19 @@
         <!-- 最近试卷列表 -->
         <div class="recent-exam-card">
           <div class="card-header">
-            <h3><van-icon name="description" color="#3498db" /> 近期试卷</h3>
-            <van-button size="mini" plain type="primary" @click="viewAllExams">查看全部</van-button>
+            <div class="header-left">
+              <van-icon name="description" color="#3498db" size="20px" />
+              <h3>近期试卷</h3>
+            </div>
+            <van-button 
+              size="mini" 
+              plain 
+              type="primary" 
+              @click="viewAllExams"
+              v-if="recentExams.length > 0"
+            >
+              查看全部
+            </van-button>
           </div>
           
           <div class="exam-list" v-if="recentExams.length > 0">
@@ -206,7 +329,7 @@
               v-for="(exam, index) in recentExams" 
               :key="index" 
               class="exam-item"
-              @click="viewExamDetail(exam)"
+              @click="handleExamClick(exam)"
             >
               <div class="exam-main">
                 <div class="exam-meta">
@@ -224,13 +347,15 @@
                   </div>
                   <div class="exam-content">
                     <h4 class="exam-title">{{ exam.exam_title }}</h4>
-                    <p class="exam-teacher">{{ exam.status_display }}</p>
+                    <p class="exam-status-info">{{ exam.status_display }}</p>
                     <div class="exam-tags">
-                      <van-tag size="mini" type="primary">{{ getExamStatusText(exam.status) }}</van-tag>
+                      <van-tag size="mini" :type="getExamStatusTag(exam.status)">
+                        {{ getExamStatusText(exam.status) }}
+                      </van-tag>
                       <van-tag 
                         v-if="exam.total_score !== null" 
                         size="mini" 
-                        :type="exam.total_score >= 60 ? 'success' : 'danger'"
+                        :type="getScoreType(exam.total_score)"
                       >
                         {{ exam.total_score }}分
                       </van-tag>
@@ -255,7 +380,7 @@
           <!-- 空状态 -->
           <div class="empty-state" v-else>
             <van-icon name="description" size="48px" color="#ebedf0" />
-            <p class="empty-text">暂无试卷</p>
+            <p class="empty-text">暂无考试记录</p>
             <van-button 
               size="small" 
               type="primary" 
@@ -266,44 +391,6 @@
               开始第一场考试
             </van-button>
           </div>
-        </div>
-        
-        <!-- 知识点掌握情况 -->
-        <div class="knowledge-card">
-          <div class="card-header">
-            <h3><van-icon name="award-o" color="#f39c12" /> 知识点掌握</h3>
-            <van-button size="mini" plain type="primary" @click="viewKnowledgeDetail">详细分析</van-button>
-          </div>
-          
-          <div class="knowledge-grid">
-            <div 
-              v-for="(knowledge, index) in knowledgePoints" 
-              :key="index" 
-              class="knowledge-item"
-              @click="practiceKnowledge(knowledge.id)"
-            >
-              <div class="knowledge-header">
-                <span class="knowledge-name">{{ knowledge.name }}</span>
-                <span class="knowledge-rate">{{ knowledge.mastery }}%</span>
-              </div>
-              <van-progress 
-                :percentage="knowledge.mastery" 
-                stroke-width="6" 
-                :color="getMasteryColor(knowledge.mastery)"
-              />
-              <div class="knowledge-stats">
-                <span>正确: {{ knowledge.correct }}/{{ knowledge.total }}</span>
-                <span>练习</span>
-              </div>
-            </div>
-          </div>
-        </div>
-        
-        <!-- 激励语录 -->
-        <div class="quote-card">
-          <van-icon name="bulb-o" color="#3498db" size="24px" />
-          <p class="quote-text">{{ dailyQuote.text }}</p>
-          <p class="quote-author">— {{ dailyQuote.author }}</p>
         </div>
       </div>
       
@@ -459,56 +546,48 @@ export default {
         name: '',
         studentId: '',
         class: '',
-        role: '', // 'student' 或 'teacher'
+        role: '',
         avatar: ''
       },
       currentTime: dayjs().format('HH:mm'),
       currentDate: dayjs().format('YYYY年MM月DD日 dddd'),
       defaultAvatar: 'https://fanryes-00.oss-cn-shenzhen.aliyuncs.com/prod/SDB/UploadFiles/2025-04-11/20250411103839344.jpeg',
-      loading: false,
+      loading: true,
       
-      // 统计数据
-      stats: {
-        totalExams: 156,
-        activeStudents: 2437,
-        totalQuestions: 5320
+      // 系统统计数据
+      systemStats: {
+        total_exams: 0,
+        total_students: 0,
+        total_questions: 0,
+        total_exam_records: 0,
+        today_stats: {
+          today_exams: 0,
+          today_completed: 0
+        }
       },
       
-      // 今日学习情况
-      todayStats: {
-        completed: 3,
-        total: 5,
-        progress: 60,
-        correct: 12,
-        wrong: 3,
-        timeSpent: 45
+      // 学生每日学习数据
+      dailyStats: {
+        learning_summary: null,
+        answer_summary: null,
+        knowledge_summary: [],
+        tips: []
       },
       
       // 从接口获取的数据
       activeExams: [], // 进行中的试卷
       recentExams: [], // 近期试卷
       
-      // 知识点掌握情况
-      knowledgePoints: [
-        { id: 1, name: '牛顿力学', mastery: 85, correct: 17, total: 20 },
-        { id: 2, name: '电磁学', mastery: 72, correct: 18, total: 25 },
-        { id: 3, name: '光学', mastery: 90, correct: 27, total: 30 },
-        { id: 4, name: '热力学', mastery: 65, correct: 13, total: 20 },
-        { id: 5, name: '量子物理', mastery: 45, correct: 9, total: 20 }
-      ],
-      
-      // 每日语录
-      dailyQuote: {
-        text: '物理学是探索自然界基本规律的科学，每一个公式都蕴含着宇宙的奥秘。',
-        author: '阿尔伯特·爱因斯坦'
-      },
-      
       timeInterval: null,
     };
   },
   computed: {
-    todayStatsProgress() {
-      return this.todayStats.completed / this.todayStats.total * 100;
+    // 计算今日学习进度
+    dailyProgress() {
+      if (!this.dailyStats.learning_summary) return 0;
+      const todayExams = this.dailyStats.learning_summary.today_exams || 0;
+      const completedExams = this.dailyStats.learning_summary.completed_exams || 0;
+      return todayExams > 0 ? Math.round((completedExams / todayExams) * 100) : 0;
     }
   },
   mounted() {
@@ -535,7 +614,6 @@ export default {
     },
     
     checkLoginStatus() {
-      // 检查登录状态
       const token = localStorage.getItem('token');
       const user = this.$store.state.User;
       
@@ -552,14 +630,57 @@ export default {
       this.loading = true;
       
       try {
-        // 如果用户已登录，获取考试记录
-        if (this.isLoggedIn && this.userInfo.duty == 0) {
-          await this.fetchMyExams();
+        // 加载系统概况数据（无需登录）
+        await this.fetchSystemOverview();
+        
+        // 如果用户已登录，获取其他数据
+        if (this.isLoggedIn) {
+          if (this.userInfo.duty == 0) {
+            // 学生：获取考试记录和每日学习数据
+            await Promise.all([
+              this.fetchMyExams(),
+              this.fetchDailyStats()
+            ]);
+          }
         }
       } catch (error) {
         console.error('加载数据失败:', error);
+        Toast('网络错误，加载数据失败');
       } finally {
         this.loading = false;
+      }
+    },
+    
+    // 获取系统概况数据
+    async fetchSystemOverview() {
+      try {
+        const response = await this.$axios.get('/statistics/system-overview');
+        
+        if (response.data.success) {
+          this.systemStats = response.data.data.core_stats;
+          this.systemStats.today_stats = response.data.data.today_stats;
+        } else {
+          Toast(response.data.message || '获取系统概况失败');
+        }
+      } catch (error) {
+        console.error('获取系统概况失败:', error);
+        Toast('网络错误，获取系统概况失败');
+      }
+    },
+    
+    // 获取学生每日学习数据
+    async fetchDailyStats() {
+      try {
+        const response = await this.$axios.get('/statistics/student-daily-stats');
+        
+        if (response.data.success) {
+          this.dailyStats = response.data.data;
+        } else {
+          Toast(response.data.message || '获取学习数据失败');
+        }
+      } catch (error) {
+        console.error('获取每日学习数据失败:', error);
+        Toast('网络错误，获取学习数据失败');
       }
     },
     
@@ -591,11 +712,6 @@ export default {
               return timeB - timeA;
             })
             .slice(0, 5); // 只显示最近5个
-            
-          console.log('获取考试记录成功:', {
-            activeExams: this.activeExams,
-            recentExams: this.recentExams
-          });
         } else {
           Toast(response.data.message || '获取考试记录失败');
         }
@@ -609,62 +725,17 @@ export default {
       this.$router.push('/login');
     },
     
-    studentLogin() {
-      // 模拟学生登录
-      const mockStudent = {
-        name: '张三',
-        studentId: '20231001',
-        class: '物理2201班',
-        role: 'student',
-        avatar: 'https://img.yzcdn.cn/vant/user-active.png'
-      };
-      
-      localStorage.setItem('exam_token', 'mock_token_student');
-      localStorage.setItem('exam_user', JSON.stringify(mockStudent));
-      
-      this.isLoggedIn = true;
-      this.userInfo = mockStudent;
-      
-      Toast.success('学生登录成功！');
-    },
-    
-    teacherLogin() {
-      // 模拟老师登录
-      const mockTeacher = {
-        name: '李老师',
-        role: 'teacher',
-        avatar: 'https://img.yzcdn.cn/vant/user-active.png'
-      };
-      
-      localStorage.setItem('exam_token', 'mock_token_teacher');
-      localStorage.setItem('exam_user', JSON.stringify(mockTeacher));
-      
-      this.isLoggedIn = true;
-      this.userInfo = mockTeacher;
-      
-      Toast.success('老师登录成功！跳转到管理系统...');
-      
-      // 3秒后跳转到老师管理系统
-      setTimeout(() => {
-        this.redirectToTeacherSystem();
-      }, 3000);
-    },
-    
     logout() {
-      localStorage.removeItem('exam_token');
-      localStorage.removeItem('exam_user');
-      this.clearUserInfo();
       localStorage.removeItem('token');
+      this.$store.commit('SET_USER', null);
+      this.$store.commit('SET_TOKEN', null);
       this.isLoggedIn = false;
       this.userInfo = {};
       Toast.success('已退出登录');
+      this.loadData(); // 重新加载数据
     },
-    clearUserInfo() {
-      this.$store.commit('SET_USER', null);
-      this.$store.commit('SET_TOKEN', null);
-    },
+    
     redirectToTeacherSystem() {
-      // 跳转到老师管理系统
       this.$router.push('/manage');
     },
     
@@ -695,7 +766,6 @@ export default {
     },
     
     continueExam(exam) {
-      // 继续答题，跳转到答题页面
       this.$router.push({
         path: `/exam-question-show`,
         query: {
@@ -708,8 +778,12 @@ export default {
     
     // 查看试卷详情
     viewExamDetail(exam) {
-      // 跳转到试卷开始页面
       this.$router.push(`/exam-start?exam_id=${exam.exam_id}`);
+    },
+    
+    // 处理试卷点击
+    handleExamClick(exam) {
+      this.viewExamDetail(exam);
     },
     
     handleExamAction(exam) {
@@ -728,26 +802,13 @@ export default {
     // 查看考试结果
     viewExamResult(exam) {
       this.$router.push({
-        path: `/exam-result-detail?exam_record_id=${exam.exam_record_id}`
+        path: `/exam-result-detail`,
+        query: {
+          exam_record_id: exam.exam_record_id
+        }
       });
     },
     
-    viewKnowledgeDetail() {
-      this.$router.push('/knowledge');
-    },
-    
-    practiceKnowledge(knowledgeId) {
-      Toast(`开始练习知识点 ${knowledgeId}`);
-      // 实际中应该跳转到对应知识点的练习页面
-    },
-    
-    getMasteryColor(mastery) {
-      if (mastery >= 80) return '#2ecc71';
-      if (mastery >= 60) return '#3498db';
-      if (mastery >= 40) return '#f39c12';
-      return '#e74c3c';
-    },
-
     viewUserInfo(){
       this.$router.push('/info');
     },
@@ -809,6 +870,11 @@ export default {
       }
     },
     
+    // 获取当前日期
+    getCurrentDate() {
+      return dayjs().format('YYYY年MM月DD日');
+    },
+    
     // 获取考试状态标签类型
     getExamStatusTag(status) {
       const statusMap = {
@@ -853,17 +919,57 @@ export default {
       } else {
         return '开始答题';  // 未开始
       }
+    },
+    
+    // 获取分数类型
+    getScoreType(score) {
+      if (score >= 80) return 'success';
+      if (score >= 60) return 'primary';
+      if (score >= 0) return 'danger';
+      return 'default';
+    },
+    
+    // 获取掌握率颜色
+    getMasteryColor(rate) {
+      if (rate >= 80) return '#2ecc71';
+      if (rate >= 60) return '#3498db';
+      if (rate >= 40) return '#f39c12';
+      return '#e74c3c';
+    },
+    
+    // 获取等级样式类
+    getLevelClass(level) {
+      const classMap = {
+        '掌握良好': 'level-good',
+        '需要练习': 'level-practice',
+        '需要加强': 'level-improve'
+      };
+      return classMap[level] || '';
     }
   }
 };
 </script>
 
 <style scoped>
-/* 保持原有的样式不变 */
 .exam-home-page {
   background: linear-gradient(135deg, #f5f7fa 0%, #e4edf9 100%);
   min-height: 100vh;
   padding-bottom: 90px;
+}
+
+/* 全局加载动画 */
+.loading-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(255, 255, 255, 0.9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+  backdrop-filter: blur(2px);
 }
 
 /* 顶部学院信息栏 */
@@ -961,6 +1067,13 @@ export default {
 .user-info {
   display: flex;
   align-items: center;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.user-info:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
 }
 
 .user-info .van-image {
@@ -988,6 +1101,7 @@ export default {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  padding: 8px 0;
 }
 
 .login-prompt p,
@@ -1002,104 +1116,57 @@ export default {
   padding: 0 16px;
 }
 
-/* 卡片通用样式 */
-.stats-card,
-.today-card,
-.active-exam-card,
-.action-card,
-.recent-exam-card,
-.knowledge-card,
-.quote-card,
-.guide-card,
-.benefits-card,
-.features-showcase {
+/* 平台数据概览卡片 */
+.stats-card {
   background: white;
   border-radius: 16px;
   padding: 20px;
   margin-bottom: 16px;
   box-shadow: 0 4px 15px rgba(0, 0, 0, 0.06);
+  border: 1px solid #e8f4ff;
 }
 
-/* 平台数据卡片 */
-.stats-grid {
+.stats-header {
   display: flex;
-  justify-content: space-around;
-  margin-top: 20px;
-}
-
-.stat-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 0 10px;
-}
-
-.stat-value {
-  font-size: 28px;
-  font-weight: bold;
-  color: #3498db;
-  margin-bottom: 8px;
-}
-
-.stat-label {
-  font-size: 14px;
-  color: #7f8c8d;
-}
-
-/* 今日学习情况卡片 */
-.card-header {
-  display: flex;
-  justify-content: space-between;
   align-items: center;
   margin-bottom: 20px;
 }
 
-.card-header h3 {
-  margin: 0;
+.stats-header h3 {
+  margin: 0 0 0 8px;
   font-size: 16px;
   color: #2c3e50;
-  font-weight: 500;
+  font-weight: 600;
+}
+
+.stats-content {
+  position: relative;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.stat-item {
   display: flex;
   align-items: center;
+  padding: 12px;
+  background: #f8f9fa;
+  border-radius: 12px;
+  border: 1px solid #e0e0e0;
+  transition: all 0.3s ease;
 }
 
-.card-header h3 .van-icon {
-  margin-right: 8px;
+.stat-item:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+  background: white;
 }
 
-.stats-container {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.stat-circle {
-  text-align: center;
-  flex: 1;
-}
-
-.progress-label {
-  margin-top: 8px;
-  font-size: 14px;
-  color: #7f8c8d;
-}
-
-.today-details {
-  flex: 2;
-  padding-left: 20px;
-}
-
-.detail-item {
-  display: flex;
-  align-items: center;
-  margin-bottom: 15px;
-}
-
-.detail-item:last-child {
-  margin-bottom: 0;
-}
-
-.detail-icon {
+.stat-icon {
   width: 40px;
   height: 40px;
   border-radius: 50%;
@@ -1107,34 +1174,304 @@ export default {
   align-items: center;
   justify-content: center;
   margin-right: 12px;
+  flex-shrink: 0;
 }
 
-.detail-icon.correct {
-  background-color: rgba(46, 204, 113, 0.1);
+.stat-icon.exam {
+  background: rgba(52, 152, 219, 0.1);
 }
 
-.detail-icon.wrong {
-  background-color: rgba(231, 76, 60, 0.1);
+.stat-icon.student {
+  background: rgba(46, 204, 113, 0.1);
 }
 
-.detail-icon.time {
-  background-color: rgba(243, 156, 18, 0.1);
+.stat-icon.question {
+  background: rgba(243, 156, 18, 0.1);
 }
 
-.detail-value {
-  font-size: 18px;
+.stat-icon.record {
+  background: rgba(155, 89, 182, 0.1);
+}
+
+.stat-value {
+  font-size: 20px;
   font-weight: bold;
   color: #2c3e50;
-  line-height: 1;
+  line-height: 1.2;
+  margin-bottom: 2px;
 }
 
-.detail-label {
+.stat-label {
   font-size: 12px;
   color: #7f8c8d;
-  margin-top: 2px;
+}
+
+.today-stats {
+  display: flex;
+  justify-content: space-around;
+  padding: 12px;
+  background: linear-gradient(135deg, rgba(52, 152, 219, 0.1) 0%, rgba(46, 204, 113, 0.1) 100%);
+  border-radius: 12px;
+  border: 1px solid rgba(52, 152, 219, 0.2);
+}
+
+.today-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.today-label {
+  font-size: 12px;
+  color: #5d6d7e;
+  margin-bottom: 4px;
+}
+
+.today-value {
+  font-size: 18px;
+  font-weight: bold;
+  color: #1a5fb4;
+}
+
+/* 今日学习情况卡片 */
+.today-card {
+  background: white;
+  border-radius: 16px;
+  padding: 20px;
+  margin-bottom: 16px;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.06);
+  border: 1px solid #e8f4ff;
+}
+
+.today-header {
+  display: flex;
+  align-items: center;
+  margin-bottom: 20px;
+  position: relative;
+}
+
+.today-header h3 {
+  margin: 0 8px;
+  font-size: 16px;
+  color: #2c3e50;
+  font-weight: 600;
+}
+
+.today-date {
+  position: absolute;
+  right: 0;
+  top: 0;
+  font-size: 12px;
+  color: #7f8c8d;
+  background: #f8f9fa;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+
+.today-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.progress-section {
+  text-align: center;
+  margin-bottom: 20px;
+}
+
+.progress-label {
+  font-size: 13px;
+  color: #7f8c8d;
+  margin-top: 8px;
+}
+
+.study-stats {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  width: 100%;
+}
+
+.study-stat {
+  display: flex;
+  align-items: center;
+  padding: 8px 12px;
+  background: #f8f9fa;
+  border-radius: 8px;
+  border: 1px solid #e0e0e0;
+}
+
+.study-stat .stat-icon {
+  width: 30px;
+  height: 30px;
+  margin-right: 8px;
+}
+
+.study-stat .stat-info {
+  flex: 1;
+}
+
+.study-stat .stat-value {
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.study-stat .stat-label {
+  font-size: 11px;
+  color: #7f8c8d;
+}
+
+.knowledge-summary {
+  margin-bottom: 20px;
+  padding: 16px;
+  background: #f8f9fa;
+  border-radius: 12px;
+  border: 1px solid #e0e0e0;
+}
+
+.knowledge-summary h4 {
+  margin: 0 0 12px 0;
+  font-size: 14px;
+  color: #2c3e50;
+  font-weight: 600;
+}
+
+.knowledge-items {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.knowledge-item {
+  padding: 8px 12px;
+  background: white;
+  border-radius: 8px;
+  border: 1px solid #e0e0e0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.knowledge-name {
+  font-size: 13px;
+  color: #2c3e50;
+  font-weight: 500;
+  min-width: 100px;
+  margin-right: 12px;
+}
+
+.knowledge-progress {
+  flex: 1;
+  /* display: flex; */
+  align-items: center;
+  gap: 8px;
+  min-width: 150px;
+  margin-right: 12px;
+}
+
+.mastery-rate {
+  font-size: 12px;
+  font-weight: 600;
+  color: #5d6d7e;
+  min-width: 40px;
+  text-align: right;
+}
+
+.mastery-level {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 4px;
+  min-width: 60px;
+  text-align: center;
+}
+
+.mastery-level.level-good {
+  background: rgba(46, 204, 113, 0.1);
+  color: #2ecc71;
+  border: 1px solid rgba(46, 204, 113, 0.3);
+}
+
+.mastery-level.level-practice {
+  background: rgba(52, 152, 219, 0.1);
+  color: #3498db;
+  border: 1px solid rgba(52, 152, 219, 0.3);
+}
+
+.mastery-level.level-improve {
+  background: rgba(231, 76, 60, 0.1);
+  color: #e74c3c;
+  border: 1px solid rgba(231, 76, 60, 0.3);
+}
+
+.study-tips {
+  padding: 16px;
+  background: linear-gradient(135deg, rgba(52, 152, 219, 0.1) 0%, rgba(46, 204, 113, 0.1) 100%);
+  border-radius: 12px;
+  border: 1px solid rgba(52, 152, 219, 0.2);
+}
+
+.study-tips h4 {
+  margin: 0 0 12px 0;
+  font-size: 14px;
+  color: #2c3e50;
+  font-weight: 600;
+}
+
+.tips-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tip-item {
+  display: flex;
+  align-items: flex-start;
+  font-size: 12px;
+  color: #5d6d7e;
+  line-height: 1.4;
+}
+
+.tip-item .van-icon {
+  margin-right: 8px;
+  flex-shrink: 0;
+  margin-top: 1px;
 }
 
 /* 进行中的试卷卡片 */
+.active-exam-card,
+.recent-exam-card {
+  background: white;
+  border-radius: 16px;
+  padding: 20px;
+  margin-bottom: 16px;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.06);
+  border: 1px solid #e8f4ff;
+}
+
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+}
+
+.header-left h3 {
+  margin: 0 8px;
+  font-size: 16px;
+  color: #2c3e50;
+  font-weight: 600;
+}
+
+/* 试卷列表通用样式 */
 .exam-list {
   display: flex;
   flex-direction: column;
@@ -1143,55 +1480,143 @@ export default {
 .exam-item {
   padding: 16px 0;
   border-bottom: 1px solid #f0f0f0;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all 0.3s ease;
 }
 
 .exam-item:hover {
   background-color: #f8f9fa;
+  border-radius: 8px;
+  padding: 16px 8px;
+  margin: 0 -8px;
 }
 
 .exam-item:last-child {
   border-bottom: none;
 }
 
+/* 进行中试卷样式 */
 .exam-info {
   flex: 1;
 }
 
 .exam-title {
-  margin: 0 0 4px 0;
-  font-size: 16px;
+  margin: 0 0 8px 0;
+  font-size: 15px;
   color: #2c3e50;
   font-weight: 500;
+  line-height: 1.4;
 }
 
-.exam-desc {
+.exam-time {
   margin: 0 0 8px 0;
   font-size: 12px;
   color: #7f8c8d;
+  display: flex;
+  align-items: center;
+}
+
+.exam-time .van-icon {
+  margin-right: 4px;
 }
 
 .exam-progress {
   display: flex;
   align-items: center;
+  gap: 8px;
 }
 
 .exam-progress .van-progress {
   flex: 1;
-  margin-right: 10px;
 }
 
 .progress-text {
   font-size: 12px;
   color: #3498db;
-  min-width: 40px;
+  min-width: 60px;
+  text-align: right;
+}
+
+/* 近期试卷样式 */
+.exam-main {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+}
+
+.exam-meta {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+}
+
+.exam-date {
+  min-width: 50px;
+  text-align: center;
+  margin-right: 12px;
+  flex-shrink: 0;
+}
+
+.exam-date .day {
+  display: block;
+  font-size: 20px;
+  font-weight: bold;
+  color: #3498db;
+}
+
+.exam-date .month {
+  display: block;
+  font-size: 12px;
+  color: #7f8c8d;
+}
+
+.exam-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.exam-title {
+  margin: 0 0 4px 0;
+  font-size: 15px;
+  color: #2c3e50;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.exam-status-info {
+  margin: 0 0 8px 0;
+  font-size: 12px;
+  color: #7f8c8d;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.exam-tags {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.exam-actions {
+  flex-shrink: 0;
+  margin-left: 12px;
 }
 
 /* 快速操作卡片 */
+.action-card {
+  background: white;
+  border-radius: 16px;
+  padding: 20px 10px;
+  margin-bottom: 16px;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.06);
+  border: 1px solid #e8f4ff;
+}
+
 .action-icon {
   width: 50px;
   height: 50px;
@@ -1232,136 +1657,38 @@ export default {
   color: #2c3e50;
 }
 
-/* 近期试卷卡片 */
-.exam-main {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  width: 100%;
-}
-
-.exam-meta {
-  display: flex;
-  align-items: center;
-  flex: 1;
-}
-
-.exam-date {
-  min-width: 50px;
-  text-align: center;
-  margin-right: 16px;
-}
-
-.exam-date .day {
-  display: block;
-  font-size: 20px;
-  font-weight: bold;
-  color: #3498db;
-}
-
-.exam-date .month {
-  display: block;
-  font-size: 12px;
-  color: #7f8c8d;
-}
-
-.exam-content {
-  flex: 1;
-}
-
-.exam-title {
-  margin: 0 0 4px 0;
-  font-size: 16px;
-  color: #2c3e50;
-  font-weight: 500;
-}
-
-.exam-teacher {
-  margin: 0 0 8px 0;
-  font-size: 12px;
-  color: #7f8c8d;
-}
-
-.exam-tags {
-  display: flex;
-  gap: 8px;
-}
-
-/* 知识点掌握卡片 */
-.knowledge-grid {
+/* 空状态 */
+.empty-state {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-}
-
-.knowledge-item {
-  padding: 12px;
-  border-radius: 8px;
-  background: #f8f9fa;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.knowledge-item:hover {
-  background: #e9ecef;
-  transform: translateY(-2px);
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
-}
-
-.knowledge-header {
-  display: flex;
-  justify-content: space-between;
   align-items: center;
-  margin-bottom: 8px;
-}
-
-.knowledge-name {
-  font-size: 14px;
-  font-weight: 500;
-  color: #2c3e50;
-}
-
-.knowledge-rate {
-  font-size: 16px;
-  font-weight: bold;
-  color: #3498db;
-}
-
-.knowledge-stats {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-top: 8px;
-  font-size: 12px;
-  color: #7f8c8d;
-}
-
-/* 激励语录卡片 */
-.quote-card {
+  justify-content: center;
+  padding: 30px 0;
   text-align: center;
-  padding: 25px 20px;
-  background: linear-gradient(135deg, rgba(52, 152, 219, 0.1) 0%, rgba(46, 204, 113, 0.1) 100%);
-  border: 1px solid rgba(52, 152, 219, 0.2);
-  border-radius: 16px;
 }
 
-.quote-text {
-  font-size: 16px;
-  color: #2c3e50;
-  font-style: italic;
-  line-height: 1.6;
+.empty-text {
   margin: 16px 0;
+  color: #95a5a6;
+  font-size: 16px;
 }
 
-.quote-author {
-  font-size: 14px;
-  color: #7f8c8d;
-  margin: 0;
+.empty-button {
+  width: 120px;
 }
 
 /* 未登录引导内容 */
 .login-guide {
   margin-top: 20px;
+}
+
+.guide-card {
+  background: white;
+  border-radius: 16px;
+  padding: 20px;
+  margin-bottom: 16px;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.06);
+  border: 1px solid #e8f4ff;
 }
 
 .guide-header {
@@ -1389,6 +1716,7 @@ export default {
   padding: 8px;
   background: #f8f9fa;
   border-radius: 8px;
+  border: 1px solid #e0e0e0;
 }
 
 .feature-item .van-icon {
@@ -1398,6 +1726,15 @@ export default {
 .feature-item span {
   font-size: 12px;
   color: #2c3e50;
+}
+
+.benefits-card {
+  background: white;
+  border-radius: 16px;
+  padding: 20px;
+  margin-bottom: 16px;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.06);
+  border: 1px solid #e8f4ff;
 }
 
 .benefits-card h3 {
@@ -1416,9 +1753,19 @@ export default {
   padding-left: 20px;
   color: #7f8c8d;
   line-height: 1.8;
+  font-size: 13px;
 }
 
 /* 系统特点展示 */
+.features-showcase {
+  background: white;
+  border-radius: 16px;
+  padding: 20px;
+  margin-bottom: 16px;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.06);
+  border: 1px solid #e8f4ff;
+}
+
 .features-showcase h3 {
   margin: 0 0 20px 0;
   font-size: 16px;
@@ -1434,26 +1781,29 @@ export default {
 .features-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 15px;
+  gap: 12px;
 }
 
 .feature-showcase {
   text-align: center;
-  padding: 15px;
+  padding: 12px;
   background: #f8f9fa;
   border-radius: 12px;
+  border: 1px solid #e0e0e0;
   transition: all 0.3s ease;
 }
 
 .feature-showcase:hover {
   transform: translateY(-5px);
   box-shadow: 0 6px 12px rgba(0, 0, 0, 0.1);
+  background: white;
 }
 
 .feature-showcase h4 {
-  margin: 10px 0 5px 0;
-  font-size: 14px;
+  margin: 8px 0 5px 0;
+  font-size: 13px;
   color: #2c3e50;
+  font-weight: 600;
 }
 
 .feature-showcase p {
@@ -1461,26 +1811,6 @@ export default {
   font-size: 11px;
   color: #7f8c8d;
   line-height: 1.4;
-}
-
-/* 空状态 */
-.empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 30px 0;
-  text-align: center;
-}
-
-.empty-text {
-  margin: 16px 0;
-  color: #95a5a6;
-  font-size: 16px;
-}
-
-.empty-button {
-  width: 120px;
 }
 
 /* 制作人信息 */
@@ -1509,6 +1839,18 @@ export default {
   box-shadow: 0 6px 15px rgba(52, 152, 219, 0.4);
   font-weight: bold;
   height: 50px;
+  transition: all 0.3s ease;
+}
+
+.action-button:hover,
+.login-button:hover {
+  transform: translateX(-50%) translateY(-2px);
+  box-shadow: 0 8px 20px rgba(52, 152, 219, 0.5);
+}
+
+.action-button:active,
+.login-button:active {
+  transform: translateX(-50%) scale(0.98);
 }
 
 .action-button {
@@ -1517,18 +1859,6 @@ export default {
 
 .login-button {
   background: linear-gradient(to right, #3498db, #9b59b6);
-}
-
-/* 登录对话框 */
-.login-dialog-content {
-  padding: 20px;
-  text-align: center;
-}
-
-.login-dialog-content p {
-  margin: 10px 0;
-  color: #7f8c8d;
-  line-height: 1.5;
 }
 
 /* 响应式调整 */
@@ -1541,35 +1871,6 @@ export default {
     text-align: left;
     margin-top: 12px;
     float: right;
-  }
-  
-  .stats-container {
-    flex-direction: column;
-  }
-  
-  .today-details {
-    padding-left: 0;
-    margin-top: 20px;
-    width: 100%;
-  }
-  
-  .exam-main {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-  
-  .exam-actions {
-    margin-top: 10px;
-    width: 100%;
-  }
-  
-  .exam-actions .van-button {
-    width: 100%;
-  }
-  
-  .features-grid {
-    grid-template-columns: 1fr;
-    gap: 12px;
   }
   
   .app-name {
@@ -1601,56 +1902,58 @@ export default {
   }
   
   .stat-value {
-    font-size: 22px;
+    font-size: 18px;
   }
   
-  .stat-label {
-    font-size: 12px;
+  .today-value {
+    font-size: 16px;
   }
-}
-
-/* 动画效果 */
-.action-icon {
-  transition: all 0.3s ease;
-}
-
-.exam-item {
-  transition: all 0.2s ease;
-}
-
-.exam-item:active {
-  background-color: #f5f7fa;
-}
-
-.action-button,
-.login-button {
-  transition: all 0.3s ease;
-}
-
-.action-button:active,
-.login-button:active {
-  transform: translateX(-50%) scale(0.98);
-}
-
-.knowledge-item {
-  transition: all 0.3s ease;
-}
-
-.feature-showcase {
-  transition: all 0.3s ease;
-}
-
-.loading-overlay {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(255, 255, 255, 0.8);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 100;
+  
+  .knowledge-item {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  
+  .knowledge-name {
+    min-width: auto;
+    width: 100%;
+  }
+  
+  .knowledge-progress {
+    min-width: auto;
+    width: 100%;
+  }
+  
+  .features-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  
+  .exam-meta {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  
+  .exam-date {
+    margin-right: 0;
+    margin-bottom: 8px;
+  }
+  
+  .exam-main {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  
+  .exam-actions {
+    margin-left: 0;
+    margin-top: 12px;
+    width: 100%;
+  }
+  
+  .exam-actions .van-button {
+    width: 100%;
+  }
 }
 
 @media (max-width: 400px) {
@@ -1673,6 +1976,10 @@ export default {
   .current-time .date {
     font-size: 11px;
   }
+  
+  .study-stats {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 360px) {
@@ -1683,37 +1990,25 @@ export default {
   .current-time .time {
     font-size: 14px;
   }
-}
-
-@media (max-width: 332px) {
-  .app-name {
-    font-size: 17px;
+  
+  .stat-item {
+    flex-direction: column;
+    text-align: center;
   }
   
-  .current-time .time {
-    font-size: 12px;
-  }
-}
-
-@media (max-width: 320px) {
-  .app-name {
-    font-size: 16px;
+  .stat-icon {
+    margin-right: 0;
+    margin-bottom: 8px;
   }
   
-  .app-subtitle {
-    font-size: 10px;
+  .study-stat {
+    flex-direction: column;
+    text-align: center;
   }
   
-  .current-time {
-    margin-left: 8px;
-  }
-  
-  .current-time .time {
-    font-size: 13px;
-  }
-  
-  .current-time .date {
-    font-size: 10px;
+  .study-stat .stat-icon {
+    margin-right: 0;
+    margin-bottom: 4px;
   }
 }
 </style>

@@ -428,12 +428,12 @@ export default {
         password: '' // 编辑时不显示密码
       };
       this.dialogVisible = true;
-      this.$notify({
-          title: '注意',
-          message: '编辑功能未制作，修改无效！',
-          type: 'warning',
-          duration: 0
-        });
+      // this.$notify({
+      //     title: '注意',
+      //     message: '编辑功能未制作，修改无效！',
+      //     type: 'warning',
+      //     duration: 0
+      //   });
     },
     
     // 删除用户
@@ -491,8 +491,19 @@ export default {
               this.users.unshift(newUser);
               this.$message.success('用户添加成功');
             } else {
-              // 模拟更新用户请求
-              // await this.$axios.put(`/api/users/${this.userForm.uid}`, this.userForm);
+              const user = {
+                gender: this.userForm.gender.toString(),
+                email: this.userForm.email,
+                phone: this.userForm.phone 
+              }
+              console.log(user, this.userForm.uid)
+              // 更新用户请求
+              await this.$axios.put(`/user/updateUserInfo?uid=${this.userForm.uid}`, user, {
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Authorization': `Bearer ${localStorage.getItem("token")}`
+                }
+              })
               
               // 模拟更新成功
               const index = this.users.findIndex(u => u.uid === this.userForm.uid);

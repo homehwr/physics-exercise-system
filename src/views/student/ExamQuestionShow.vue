@@ -1,5 +1,4 @@
 <template>
-  <!-- 模板部分保持不变 -->
   <div class="exam-taking-page">
     <!-- 固定在顶部的导航栏 -->
     <div class="fixed-header">
@@ -12,8 +11,15 @@
       >
         <template #right>
           <div class="time-display">
-            <span v-if="timeLimit > 0 && !showResult" class="countdown-text">
-              {{ formatTime(remainingTime) }}
+            <span 
+              v-if="!isUnlimitedTime && timeInfo.time_remaining_seconds !== null && !showResult" 
+              class="countdown-text"
+              :class="{ 
+                'countdown-warning': timeInfo.time_remaining_seconds <= 60,
+                'countdown-danger': timeInfo.time_remaining_seconds <= 10
+              }"
+            >
+              {{ formatTime(timeInfo.time_remaining_seconds) }}
             </span>
             <span v-else class="time-unlimited">不限时</span>
           </div>
@@ -23,7 +29,7 @@
       <!-- 进度条 -->
       <div class="exam-progress-bar">
         <van-progress 
-          :percentage="(currentIndex + 1) / questions.length * 100" 
+          :percentage="((currentIndex + 1) / questions.length * 100).toFixed(2) " 
           stroke-width="4" 
           color="#E6A23C"
           track-color="rgba(255, 255, 255, 0.3)"
@@ -122,6 +128,7 @@
                 clearable
                 @input="onAnswerInput"
                 :class="{ 'answer-input-active': currentAnswers[0] }"
+                :disabled="isExamEnded"
               >
                 <template #left-icon>
                   <span class="blank-label">答案</span>
@@ -143,6 +150,7 @@
                   clearable
                   @input="onAnswerInput"
                   :class="{ 'answer-input-active': currentAnswers[index] }"
+                  :disabled="isExamEnded"
                 >
                   <template #left-icon>
                     <span class="blank-label">空{{ index + 1 }}</span>
@@ -171,7 +179,7 @@
             round 
             type="default" 
             size="large"
-            :disabled="currentIndex <= 0"
+            :disabled="currentIndex <= 0 || isExamEnded"
             @click="gotoPreviousQuestion"
             class="nav-button prev-button"
           >
@@ -185,6 +193,7 @@
             size="large"
             @click="gotoNextQuestion"
             class="nav-button next-button"
+            :disabled="isExamEnded"
           >
             {{ isLastQuestion ? '提交试卷' : '下一题' }}
             <van-icon name="arrow" />
@@ -283,7 +292,8 @@ import {
   Progress,
   Field,
   Dialog,
-  Toast
+  Toast,
+  Notify
 } from 'vant';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
@@ -312,20 +322,28 @@ export default {
       currentIndex: 0,
       currentAnswers: [],
       
-      // 计时相关
-      timeLimit: 0,
-      remainingTime: 0,
+      // 时间信息
+      timeInfo: {
+        time_limit: 0,
+        is_unlimited_time: false,
+        time_remaining_seconds: null,
+        exam_end_time: null,
+        elapsed_seconds: 0,
+        start_time: null
+      },
       timerInterval: null,
       usedTime: 0,
       startTime: null,
       
       // 状态相关
       savingStatus: null,
-      hasUnsavedChanges: false, // 标记当前题目答案是否有未保存的更改
+      hasUnsavedChanges: false,
+      isExamEnded: false,
+      isExamExpired: false,
       
       // 样式相关
       contentStyle: {
-        paddingTop: '110px' // 为固定头部预留空间
+        paddingTop: '110px'
       }
     };
   },
@@ -344,6 +362,10 @@ export default {
     
     totalScore() {
       return this.questions.reduce((sum, q) => sum + q.score, 0);
+    },
+    
+    isUnlimitedTime() {
+      return this.timeInfo.is_unlimited_time;
     }
   },
   mounted() {
@@ -368,21 +390,22 @@ export default {
       
       try {
         const response = await this.$axios.get(`/student-exam/get-questions/${this.examRecordId}`);
-        console.log(response)
-        const res2 = await this.$axios.get(`/student-exam/exam-result/${this.examRecordId}`)
-        console.log(res2)
+        
         if (response.data.success) {
           const data = response.data.data;
           this.questions = data.questions || [];
-          this.timeLimit = data.time_limit || 0;
+          this.timeInfo = data.time_info || {};
           this.examTitle = data.exam_title || this.examTitle;
           
+          // 检查考试是否已结束
+          this.checkExamEnded();
+          
           // 记录开始时间
-          this.startTime = new Date(data.start_time || new Date());
+          this.startTime = new Date(this.timeInfo.start_time || new Date());
+          this.usedTime = this.timeInfo.elapsed_seconds || 0;
           
           // 初始化所有题目的答案数组
           this.questions.forEach(question => {
-            // 初始化答案数组（根据blank_count）
             if (question.student_answers && question.student_answers.length > 0) {
               this.$set(question, '_answers', [...question.student_answers]);
             } else {
@@ -401,6 +424,11 @@ export default {
           
           // 开始计时器
           this.startTimer();
+          
+          // 如果考试已结束，显示强制交卷弹窗
+          if (this.isExamExpired) {
+            this.showForceSubmitDialog('考试时间已结束');
+          }
         } else {
           Toast.fail(response.data.message || '加载题目失败');
           this.$router.go(-1);
@@ -411,17 +439,36 @@ export default {
         this.$router.go(-1);
       } finally {
         this.loading = false;
-        // 渲染题目内容
         this.$nextTick(() => {
           this.renderQuestion();
         });
       }
     },
     
+    checkExamEnded() {
+      // 检查考试是否已结束
+      if (this.timeInfo.time_remaining_seconds !== null) {
+        if (this.timeInfo.time_remaining_seconds <= 0) {
+          this.isExamExpired = true;
+          this.isExamEnded = true;
+        }
+      }
+      
+      // 检查是否有截止时间且已超过
+      if (this.timeInfo.exam_end_time) {
+        const endTime = new Date(this.timeInfo.exam_end_time);
+        const now = new Date();
+        if (now > endTime) {
+          this.isExamExpired = true;
+          this.isExamEnded = true;
+        }
+      }
+    },
+    
     loadCurrentAnswers() {
       if (this.currentQuestion) {
         this.currentAnswers = [...(this.currentQuestion._answers || [])];
-        this.hasUnsavedChanges = false; // 重置未保存状态
+        this.hasUnsavedChanges = false;
       }
     },
     
@@ -431,45 +478,30 @@ export default {
       
       let content = this.currentQuestion.content || '';
       
-      // 处理参数替换
       if (this.currentQuestion.generated_parameters && this.currentQuestion.is_random) {
         content = this.replaceParameters(content, this.currentQuestion.generated_parameters);
       }
       
-      // 渲染题目内容，处理LaTeX公式
       content = this.renderQuestionContent(content);
       
       element.innerHTML = content;
     },
     
-    // 渲染题目内容，处理LaTeX公式
     renderQuestionContent(content) {
       let result = content || '';
       
-    //   console.log('处理前的内容:', result);
-      
-      // 第一步：处理参数替换（已经在renderQuestion中处理了）
-      
-      // 第二步：处理填空
       result = result.replace(/_{6}/g, 
         '<span class="blank-highlight">__________</span>');
-      
-      // 第三步：处理换行
       result = result.replace(/\n/g, '<br>');
-      
-      // 第四步：处理LaTeX公式
       result = this.renderLatexInContentEnhanced(result);
       
-    //   console.log('处理后的内容:', result);
       return result;
     },
 
-    // 增强的LaTeX渲染，支持更多语法
     renderLatexInContentEnhanced(content) {
       if (!content || typeof content !== 'string') return content;
       
       try {
-        // 保存原始的HTML实体
         const entities = {
           '&lt;': '<',
           '&gt;': '>',
@@ -478,7 +510,6 @@ export default {
           '&#39;': "'"
         };
         
-        // 临时替换HTML实体，避免影响LaTeX解析
         const tempMarkers = {};
         Object.keys(entities).forEach(entity => {
           const marker = `__HTML_ENTITY_${Object.keys(tempMarkers).length}__`;
@@ -486,35 +517,28 @@ export default {
           content = content.replace(new RegExp(entity, 'g'), marker);
         });
         
-        // 处理LaTeX公式的模式
         const patterns = [
           {
-            // 块级公式 $$...$$
             regex: /\$\$([\s\S]*?)\$\$/g,
             displayMode: true
           },
           {
-            // 行内公式 $...$ - 使用参考页面中的正则表达式
             regex: /(?<!\$)\$(?!\$)([^$\n]+?)(?<!\$)\$(?!\$)/g,
             displayMode: false
           },
           {
-            // LaTeX环境 \[...\]
             regex: /\\\[([\s\S]*?)\\\]/g,
             displayMode: true
           },
           {
-            // LaTeX行内公式 \(...\)
             regex: /\\\(([\s\S]*?)\\\)/g,
             displayMode: false
           },
           {
-            // 处理 \begin{equation}...\end{equation}
             regex: /\\begin\{equation\}([\s\S]*?)\\end\{equation\}/g,
             displayMode: true
           },
           {
-            // 处理 \begin{align}...\end{align}
             regex: /\\begin\{align\}([\s\S]*?)\\end\{align\}/g,
             displayMode: true
           }
@@ -522,23 +546,18 @@ export default {
         
         let result = content;
         
-        // 按顺序处理各种LaTeX模式
         patterns.forEach(({ regex, displayMode }) => {
           result = result.replace(regex, (match, formula) => {
             try {
-              // 清理公式
               let cleanFormula = formula.trim();
               
-              // 恢复临时替换的HTML实体
               Object.keys(tempMarkers).forEach(marker => {
                 cleanFormula = cleanFormula.replace(new RegExp(marker, 'g'), tempMarkers[marker]);
               });
               
-              // 渲染LaTeX
               return katex.renderToString(cleanFormula, {
                 throwOnError: false,
                 displayMode: displayMode,
-                // 添加更多配置选项
                 fleqn: false,
                 leqno: false,
                 macros: {
@@ -551,7 +570,6 @@ export default {
               });
             } catch (error) {
               console.warn('LaTeX渲染失败:', formula.substring(0, 50) + '...', error);
-              // 恢复原始公式
               Object.keys(tempMarkers).forEach(marker => {
                 match = match.replace(new RegExp(marker, 'g'), tempMarkers[marker]);
               });
@@ -560,7 +578,6 @@ export default {
           });
         });
         
-        // 恢复临时替换的HTML实体
         Object.keys(tempMarkers).forEach(marker => {
           result = result.replace(new RegExp(marker, 'g'), tempMarkers[marker]);
         });
@@ -573,12 +590,10 @@ export default {
       }
     },
     
-    // LaTeX错误包装
     wrapLatexError(match, error) {
       return `<span class="latex-error" title="LaTeX渲染失败: ${error.message}">${match}</span>`;
     },
     
-    // 参考之前的LaTeX渲染方法
     escapeRegExp(string) {
       return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     },
@@ -598,20 +613,19 @@ export default {
     },
     
     onAnswerInput() {
-      // 标记有未保存的更改
+      if (this.isExamEnded) return;
+      
       this.hasUnsavedChanges = true;
       
-      // 更新本地状态
       if (this.currentQuestion) {
         this.currentQuestion.started_at = this.currentQuestion.started_at || new Date().toISOString();
       }
     },
     
-    // 保存当前题目的答案
     async saveCurrentAnswer() {
-      if (!this.currentQuestion || !this.hasUnsavedChanges) {
+      if (!this.currentQuestion || !this.hasUnsavedChanges || this.isExamEnded) {
         this.showSavingStatus('saved');
-        return true; // 没有更改，不需要保存
+        return true;
       }
       
       this.showSavingStatus('saving');
@@ -629,7 +643,6 @@ export default {
         
         if (response.data.success) {
           this.showSavingStatus('saved');
-          // 保存成功，更新本地状态
           this.$set(this.currentQuestion, '_answers', [...this.currentAnswers]);
           this.currentQuestion.answer_status = 1;
           this.hasUnsavedChanges = false;
@@ -655,9 +668,7 @@ export default {
       };
       
       this.savingStatus = statusMap[status] || null;
-      this.savingStatus = null;
-
-      // 2秒后清除状态提示
+      
       if (status !== 'saving') {
         setTimeout(() => {
           this.savingStatus = null;
@@ -666,30 +677,59 @@ export default {
     },
     
     startTimer() {
-      if (this.timeLimit > 0) {
-        // 计算初始剩余时间
-        this.calculateRemainingTime();
-        
-        // 每秒更新一次
-        this.timerInterval = setInterval(() => {
-          if (this.remainingTime > 0) {
-            this.remainingTime--;
-            // 如果时间到了，自动提交
-            if (this.remainingTime <= 0) {
-              this.clearTimer();
-              this.onTimeFinish();
-            }
+      // 如果没有剩余时间，不启动计时器
+      if (this.timeInfo.time_remaining_seconds === null || this.timeInfo.time_remaining_seconds <= 0) {
+        return;
+      }
+      
+      this.timerInterval = setInterval(() => {
+        if (this.timeInfo.time_remaining_seconds > 0) {
+          this.timeInfo.time_remaining_seconds--;
+          this.usedTime++;
+          
+          // 检查剩余时间提醒
+          this.checkTimeRemaining();
+          
+          // 如果时间到了，自动提交
+          if (this.timeInfo.time_remaining_seconds <= 0) {
+            this.clearTimer();
+            this.onTimeFinish();
           }
-        }, 1000);
+        }
+      }, 1000);
+    },
+    
+    checkTimeRemaining() {
+      const remainingSeconds = this.timeInfo.time_remaining_seconds;
+      
+      // 最后60秒提醒
+      if (remainingSeconds === 60) {
+        Notify({
+          type: 'warning',
+          message: '考试还剩1分钟，请尽快完成答题！',
+          duration: 5000
+        });
+      }
+      
+      // 最后10秒提醒
+      if (remainingSeconds <= 10 && remainingSeconds > 0) {
+        Notify({
+          type: 'danger',
+          message: `考试还剩${remainingSeconds}秒！`,
+          duration: 1000
+        });
       }
     },
     
-    calculateRemainingTime() {
-      if (this.timeLimit > 0 && this.startTime) {
-        const now = new Date();
-        const elapsedSeconds = Math.floor((now - this.startTime) / 1000);
-        const totalSeconds = this.timeLimit * 60;
-        this.remainingTime = Math.max(0, totalSeconds - elapsedSeconds);
+    onTimeFinish() {
+      this.isExamEnded = true;
+      this.showForceSubmitDialog('考试时间到，请提交试卷');
+    },
+    
+    clearTimer() {
+      if (this.timerInterval) {
+        clearInterval(this.timerInterval);
+        this.timerInterval = null;
       }
     },
     
@@ -707,25 +747,12 @@ export default {
       }
     },
     
-    onTimeFinish() {
-      this.showSubmitConfirm('考试时间到，将自动提交试卷');
-    },
-    
-    clearTimer() {
-      if (this.timerInterval) {
-        clearInterval(this.timerInterval);
-        this.timerInterval = null;
-      }
-    },
-    
     async gotoPreviousQuestion() {
-      if (this.currentIndex <= 0) return;
+      if (this.currentIndex <= 0 || this.isExamEnded) return;
       
-      // 保存当前答案
       const saved = await this.saveCurrentAnswer();
       
       if (!saved) {
-        // 保存失败，询问用户是否继续切换
         const confirm = await new Promise(resolve => {
           Dialog.confirm({
             title: '保存失败',
@@ -753,11 +780,9 @@ export default {
         await this.saveCurrentAnswer();
         this.showSubmitConfirm('您确定要提交试卷吗？');
       } else {
-        // 保存当前答案
         const saved = await this.saveCurrentAnswer();
         
         if (!saved) {
-          // 保存失败，询问用户是否继续切换
           const confirm = await new Promise(resolve => {
             Dialog.confirm({
               title: '保存失败',
@@ -782,12 +807,10 @@ export default {
     },
     
     async gotoQuestion(index) {
-      if (index >= 0 && index < this.questions.length && index !== this.currentIndex) {
-        // 保存当前答案
+      if (index >= 0 && index < this.questions.length && index !== this.currentIndex && !this.isExamEnded) {
         const saved = await this.saveCurrentAnswer();
         
         if (!saved) {
-          // 保存失败，询问用户是否继续切换
           const confirm = await new Promise(resolve => {
             Dialog.confirm({
               title: '保存失败',
@@ -825,10 +848,22 @@ export default {
       });
     },
     
+    showForceSubmitDialog(message) {
+      Dialog.alert({
+        title: '考试结束',
+        message: message + `\n\n已完成: ${this.answeredCount}题\n未完成: ${this.questions.length - this.answeredCount}题\n总分数: ${this.totalScore}分\n\n请立即提交试卷，否则没有成绩记录！`,
+        confirmButtonText: '提交试卷',
+        confirmButtonColor: '#e74c3c',
+        showCancelButton: false
+      }).then(() => {
+        this.submitExam();
+      });
+    },
+    
     confirmExit() {
       Dialog.confirm({
         title: '退出确认',
-        message: '确定要退出答题吗？您的答题进度会自动保存，您可以稍后继续',
+        message: '确定要退出答题吗？您的答题进度会自动保存，您可以稍后继续，但是在您离开期间考试倒计时不会暂停',
         confirmButtonText: '确定退出',
         cancelButtonText: '继续答题',
         confirmButtonColor: '#e74c3c'
@@ -847,10 +882,8 @@ export default {
       });
       
       try {
-        // 保存当前题目的答案
         await this.saveCurrentAnswer();
         
-        // 调用提交试卷的API
         const response = await this.$axios.post('/student-exam/submit-exam', {
           exam_record_id: this.examRecordId
         });
@@ -860,7 +893,7 @@ export default {
         if (response.data.success) {
           this.showResult = true;
           this.clearTimer();
-          this.$router.replace(`/exam-result?exam_record_id=${this.examRecordId}`)
+          this.$router.replace(`/exam-result?exam_record_id=${this.examRecordId}`);
         } else {
           Toast.fail(response.data.message || '提交失败');
         }
@@ -871,15 +904,11 @@ export default {
     },
     
     async exitExam() {
-      // 保存当前答案
       await this.saveCurrentAnswer();
-      
-      // 跳转到考试列表或首页
       this.$router.push(`/exam-start?exam_id=${this.examId}`);
     },
     
     viewExamResult() {
-      // 跳转到答题详情页面
       this.$router.push({
         path: `/exam-result-detail`,
         query: {
@@ -976,6 +1005,30 @@ export default {
   padding: 3px 8px;
   border-radius: 6px;
   display: inline-block;
+  transition: all 0.3s ease;
+}
+
+.countdown-warning {
+  color: #f39c12 !important;
+  background: rgba(243, 156, 18, 0.3) !important;
+  animation: pulse 1s infinite;
+}
+
+.countdown-danger {
+  color: #e74c3c !important;
+  background: rgba(231, 76, 60, 0.3) !important;
+  animation: blink 1s infinite;
+}
+
+@keyframes pulse {
+  0% { opacity: 1; }
+  50% { opacity: 0.7; }
+  100% { opacity: 1; }
+}
+
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
 }
 
 .time-unlimited {
@@ -1010,7 +1063,7 @@ export default {
 /* 加载状态 */
 .loading-overlay {
   position: fixed;
-  top: 110px; /* 与fixed-header高度对应 */
+  top: 110px;
   left: 0;
   right: 0;
   bottom: 0;
@@ -1024,7 +1077,7 @@ export default {
 /* 考试内容区域 */
 .exam-content {
   padding: 16px;
-  padding-bottom: 140px; /* 为底部导航预留空间 */
+  padding-bottom: 140px;
   max-width: 100%;
   overflow-x: hidden;
 }
@@ -1131,7 +1184,7 @@ export default {
   border: 1px solid #eaeaea;
 }
 
-/* LaTeX公式样式 - 优化 */
+/* LaTeX公式样式 */
 ::v-deep .katex {
   font-size: 1.1em !important;
 }
@@ -1157,7 +1210,6 @@ export default {
   top: 8px;
 }
 
-/* 修复根号符号 */
 ::v-deep .katex .sqrt {
   font-size: 1.1em !important;
 }
@@ -1166,12 +1218,10 @@ export default {
   font-size: 1.1em !important;
 }
 
-/* 修复积分符号 */
 ::v-deep .katex .mop {
   font-size: 1.1em !important;
 }
 
-/* 修复大括号 */
 ::v-deep .katex .brace {
   font-size: 1.1em !important;
 }
@@ -1314,6 +1364,11 @@ export default {
   background: white;
 }
 
+::v-deep .van-field--disabled {
+  background-color: #f5f5f5;
+  opacity: 0.7;
+}
+
 .blank-label {
   min-width: 40px;
   font-weight: 600;
@@ -1344,7 +1399,7 @@ export default {
   font-weight: 500;
 }
 
-/* 底部导航按钮（左右布局） */
+/* 底部导航按钮 */
 .question-nav {
   position: fixed;
   bottom: 0;
@@ -1465,7 +1520,7 @@ export default {
 /* 结果展示 */
 .result-container {
   padding: 16px;
-  padding-top: 110px; /* 与fixed-header高度对应 */
+  padding-top: 110px;
   padding-bottom: 20px;
   text-align: center;
 }
@@ -1685,16 +1740,14 @@ export default {
 }
 
 .katex-display::-webkit-scrollbar {
-  display: none !important; /* 隐藏滚动条 */
+  display: none !important;
 }
 
-/* 隐藏KaTeX滚动条 */
 .katex-display .katex-html {
   overflow-x: hidden !important;
   overflow-y: hidden !important;
 }
 
-/* 隐藏滚动条 */
 .katex-html::-webkit-scrollbar {
   display: none !important;
 }
@@ -1704,7 +1757,6 @@ export default {
   -ms-high-contrast-adjust: none !important;
 }
 
-/* 修复某些浏览器的渲染问题 */
 .katex-display > .katex {
   max-width: 100%;
   text-align: center;
@@ -1719,7 +1771,6 @@ export default {
   white-space: nowrap;
 }
 
-/* 块级公式样式 */
 .katex.katex-display {
   display: block;
   text-align: center;
@@ -1732,7 +1783,6 @@ export default {
   text-align: initial;
 }
 
-/* 行内公式样式 */
 .katex:not(.katex-display) .katex-html {
   display: inline-block;
 }
