@@ -21,11 +21,11 @@ import { setAxiosInstance3 } from '@/api/teacher_dashboard';
 
 const testUrl = 'http://localhost:8000';
 
-const web = 'http://parliy.com:89/api';
+const web = 'http://42.194.183.221:90/api';
 
-const trueUrl = testUrl;
+// const trueUrl = testUrl;
 
-// const trueUrl = web;
+const trueUrl = web;
 
 export default trueUrl;
 

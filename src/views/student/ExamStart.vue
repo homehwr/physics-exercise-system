@@ -411,6 +411,7 @@ export default {
     }
   },
   mounted() {
+    window.scrollTo(0, 0);
     // 从路由获取试卷ID
     this.examId = this.$route.params.exam_id || this.$route.query.exam_id;
     

@@ -169,6 +169,9 @@
                 <el-dropdown-item command="publish" v-if="scope.row.status === 0">
                   <i class="el-icon-s-promotion"></i>发布
                 </el-dropdown-item>
+                <el-dropdown-item command="analysis" v-if="scope.row.status != 0">
+                  <i class="el-icon-data-analysis"></i>查看作答结果
+                </el-dropdown-item>
                 <el-dropdown-item command="end" v-if="scope.row.status === 1">
                   <i class="el-icon-switch-button"></i>结束
                 </el-dropdown-item>
@@ -640,6 +643,9 @@ export default {
         case 'publish':
           this.handlePublish(exam)
           break
+        case 'analysis':
+          this.analysis(exam)
+          break
         case 'end':
           this.handleEndExam(exam)
           break
@@ -723,6 +729,10 @@ export default {
       this.copyingExam = exam
       this.newExamTitle = `${exam.title} (副本)`
       this.copyDialogVisible = true
+    },
+
+    analysis(exam){
+      this.$router.push(`/manage/exam-detail?examId=${exam.exam_id}`)
     },
     
     // 确认复制

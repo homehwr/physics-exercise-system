@@ -52,7 +52,7 @@
                 >
                   <template slot="append">分钟</template>
                 </el-input-number>
-                <span class="form-tip">0表示不限时</span>
+                <span class="form-tip">（单位：分钟） 0表示不限时</span>
               </el-form-item>
             </el-col>
             <el-col :span="12">
@@ -96,6 +96,7 @@
                   value-format="yyyy-MM-dd HH:mm:ss"
                   style="width: 100%"
                 />
+                <span class="form-tip">不限时的考试会在到达结束时间后强制学生交卷</span>
               </el-form-item>
             </el-col>
           </el-row>
@@ -121,8 +122,8 @@
             <el-col :span="12">
               <el-form-item label="考试模式" prop="exam_mode">
                 <el-select v-model="examForm.exam_mode" placeholder="请选择模式" style="width: 100%">
-                  <el-option label="普通考试" :value="1"></el-option>
-                  <el-option label="课堂实时答题" :value="2"></el-option>
+                  <el-option label="普通考试(不支持发布后修改时间)" :value="1"></el-option>
+                  <el-option label="课堂实时答题(功能开发中...)" :value="2"></el-option>
                 </el-select>
               </el-form-item>
             </el-col>
@@ -200,7 +201,7 @@ export default {
         end_time: '',
         status: 0,
         exam_mode: 1,
-        settings: ['is_random_order', 'is_score_visible', 'allow_early_submit'],
+        settings: ['is_random_order', 'is_answer_visible', 'is_score_visible', 'allow_early_submit'],
       },
       examRules: {
         title: [

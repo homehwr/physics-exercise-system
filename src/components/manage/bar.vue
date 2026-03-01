@@ -105,10 +105,10 @@
             <el-menu-item index="/manage/knowledge-manage">知识点列表</el-menu-item>
           </el-submenu>
           
-          <el-menu-item index="">
+          <!-- <el-menu-item index="">
             <i class="el-icon-setting"></i>
             <span slot="title">系统设置</span>
-          </el-menu-item>
+          </el-menu-item> -->
 
           <el-menu-item index="/">
             <i class="el-icon-mobile-phone"></i>
@@ -182,11 +182,11 @@ export default {
     },
   },
   mounted() {
-    // if (!this.$store.state.User.duty){
-    //   this.$message.error("您当前无权限进入管理后台！");
-    //   this.$router.push('/');
-    //   return; 
-    // }
+    if (!this.$store.state.User.duty || this.$store.state.User.duty==0){
+      this.$message.error("您当前无权限进入管理后台！");
+      this.$router.push('/');
+      return; 
+    }
     this.activeMenu = this.$route.path;
   },
   watch: {

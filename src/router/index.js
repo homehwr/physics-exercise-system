@@ -120,7 +120,11 @@ const routes = [
           title: '试卷预览',
           requiresAuth: true
         }
-      }
+      },
+      {
+        path: "exam-detail",
+        component: () => import(/* webpackChunkName: "manage" */ "../components/manage/ExamDetail.vue")
+      },
     ]
   },
   {
@@ -147,7 +151,7 @@ const routes = [
     path: '/exam-result-detail',
     name: 'exam-result-detail',
     component: () => import(/* webpackChunkName: "student" */ '../views/student/ExamResultDetail.vue') 
-  }
+  },
 ];
 
 const router = new VueRouter({
