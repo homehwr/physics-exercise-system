@@ -206,14 +206,17 @@
           <!-- 图片上传区域 -->
           <el-form-item label="题目配图（可选）" class="form-item-enhanced">
             <div class="image-upload-section">
+              <!-- 修改后的上传组件 -->
               <el-upload
                 class="image-uploader"
-                action="/api/upload"
+                action="https://gnnuhwr.cloud/api/upload/image"
                 :show-file-list="false"
                 :before-upload="beforeImageUpload"
                 :on-success="handleImageSuccess"
                 :on-error="handleImageError"
+                drag
               >
+                <!-- 内容保持不变 -->
                 <img v-if="template.question_image" :src="template.question_image" class="uploaded-image">
                 <div v-else class="uploader-placeholder">
                   <i class="el-icon-plus"></i>
@@ -1196,7 +1199,7 @@ export default {
         });
       } catch (e) {
         console.error('公式渲染错误:', e);
-        return `<span class="formula-error">$$${formula}$$</span>`;
+        return `<span class="formula-error">$${formula}$$</span>`;
       }
     },
     
@@ -1235,36 +1238,54 @@ export default {
       return result;
     },
     
-    // 图片上传方法
+    // 图片上传前的验证
     beforeImageUpload(file) {
-      const isImage = file.type.startsWith('image/');
-      const isLt2M = file.size / 1024 / 1024 < 2;
-      
-      if (!isImage) {
-        this.$message.error('只能上传图片文件!');
-      }
-      if (!isLt2M) {
-        this.$message.error('上传图片大小不能超过 2MB!');
-      }
-      return isImage && isLt2M;
+      return new Promise((resolve, reject) => {
+        const allowedTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+        if (!allowedTypes.includes(file.type)) {
+          this.$message.error('只支持 JPG、PNG、GIF、WEBP 格式的图片');
+          reject(new Error('文件格式不支持'));
+          return;
+        }
+        
+        const maxSize = 2 * 1024 * 1024; // 2MB
+        if (file.size > maxSize) {
+          this.$message.error('图片大小不能超过 2MB');
+          reject(new Error('文件大小超过限制'));
+          return;
+        }
+        
+        resolve(false); // 返回 false 阻止自动上传
+      });
     },
     
+    // 上传成功回调
     handleImageSuccess(response, file) {
-      // 模拟上传成功，返回图片URL
-      const imageUrl = response && response.url ? response.url : 
-        URL.createObjectURL(file.raw);
-      this.template.question_image = imageUrl;
-      this.$message.success('图片上传成功');
+      console.log('图片上传成功回调:', response);
+      
+      // 后端返回格式 { url: '图片地址', filename: '文件名', size: 文件大小 }
+      if (response && response.url) {
+        this.template.question_image = response.url;
+        this.$message.success('图片上传成功');
+      } else {
+        console.error('上传响应格式异常:', response);
+        this.$message.error('上传失败：无法获取图片URL');
+      }
     },
     
-    handleImageError(error) {
-      console.error('Image upload error:', error);
-      this.$message.error('图片上传失败');
+    // 上传失败回调
+    handleImageError(error, file, fileList) {
+      console.error('图片上传失败回调:', error);
     },
     
+    // 移除图片
     handleImageRemove() {
       this.template.question_image = '';
-      this.$message.success('图片已移除');
+      this.$message({
+        message: '已移除图片',
+        type: 'info',
+        duration: 2000
+      });
     }
   },
   
@@ -1490,6 +1511,23 @@ export default {
   margin-top: 10px;
 }
 
+/* 上传进度条样式 */
+.upload-progress {
+  margin-top: 15px;
+  max-width: 400px;
+}
+
+.upload-progress >>> .el-progress-bar {
+  padding-right: 70px;
+}
+
+.progress-text {
+  font-size: 12px;
+  color: #606266;
+  margin-top: 5px;
+  text-align: center;
+}
+
 /* 答案设置样式 */
 .answer-settings {
   margin-top: 25px;
@@ -1696,7 +1734,6 @@ export default {
   color: #409EFF;
   font-size: 16px;
 }
-
 .question-preview {
   padding: 20px;
   min-height: 200px;

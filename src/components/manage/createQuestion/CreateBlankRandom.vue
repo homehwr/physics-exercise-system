@@ -294,9 +294,9 @@
                 <Editor
                   :defaultConfig="editorConfig"
                   :mode="mode"
-                  v-model="template.template_content"
+                  :value="template.template_content"
                   @onCreated="handleCreated"
-                  @change="handleChange"
+                  @onChange="handleEditorChange"
                   style="height: 400px; overflow-y: hidden;"
                 />
               </div>
@@ -315,7 +315,7 @@
             <div class="image-upload-section">
               <el-upload
                 class="image-uploader"
-                action="/api/upload"
+                action="https://gnnuhwr.cloud/api/upload/image"
                 :show-file-list="false"
                 :before-upload="beforeImageUpload"
                 :on-success="handleImageSuccess"
@@ -821,9 +821,9 @@ export default {
     },
     
     // 监听题目内容变化，自动检测填空位置
-    'template.template_content': function() {
-      this.updateBlanksFromContent();
-    },
+    // 'template.template_content': function() {
+    //   this.updateBlanksFromContent();
+    // },
     
     // 监听参数规则变化，重新生成预览
     'template.parameter_rules': {
@@ -985,11 +985,23 @@ export default {
     handleCreated(editor) {
       this.editorRef = editor;
       console.log('Editor created:', editor);
+      
+      // 设置初始值
+      if (this.template.template_content) {
+        this.editorRef.setHtml(this.template.template_content);
+      }
     },
-    
+
     // 编辑器内容变化回调
-    handleChange(editor) {
-      console.log('Content changed:', editor.getHtml());
+    handleEditorChange(editor) {
+      const newContent = editor.getHtml();
+      if (newContent !== this.template.template_content) {
+        this.template.template_content = newContent;
+        console.log('Editor content changed:', newContent);
+        this.$nextTick(() => {
+          this.updateBlanksFromContent();
+        });
+      }
     },
     
     // 初始化填空数组
@@ -999,6 +1011,11 @@ export default {
     
     // 从内容更新填空数组
     updateBlanksFromContent() {
+      if (!this.template.template_content) {
+        this.blanks = [];
+        return;
+      }
+      
       const blankCount = this.blankCount;
       
       if (blankCount === 0) {
@@ -1019,8 +1036,10 @@ export default {
         this.blanks = newBlanks;
       }
       
-      // 更新答案
-      this.updateAnswer();
+      // 延迟更新答案
+      this.$nextTick(() => {
+        this.updateAnswer();
+      });
     },
     
     // 生成随机参数
@@ -1334,7 +1353,7 @@ export default {
       this.formulaText = '';
       
       // 重置编辑器内容
-      if (this.editorRef) {
+      if (this.editorRef && !this.editorRef.isDestroyed) {
         this.editorRef.setHtml('');
       }
       
@@ -1562,36 +1581,58 @@ export default {
       }
     },
     
-    // 图片上传方法
+    // 图片上传前的验证
     beforeImageUpload(file) {
-      const isImage = file.type.startsWith('image/');
-      const isLt2M = file.size / 1024 / 1024 < 2;
-      
-      if (!isImage) {
-        this.$message.error('只能上传图片文件!');
-      }
-      if (!isLt2M) {
-        this.$message.error('上传图片大小不能超过 2MB!');
-      }
-      return isImage && isLt2M;
+      return new Promise((resolve, reject) => {
+        const allowedTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+        if (!allowedTypes.includes(file.type)) {
+          this.$message.error('只支持 JPG、PNG、GIF、WEBP 格式的图片');
+          reject(new Error('文件格式不支持'));
+          return;
+        }
+        
+        const maxSize = 2 * 1024 * 1024; // 2MB
+        if (file.size > maxSize) {
+          this.$message.error('图片大小不能超过 2MB');
+          reject(new Error('文件大小超过限制'));
+          return;
+        }
+        
+        resolve(false); // 返回 false 阻止自动上传
+      });
     },
-    
+
+    // 上传成功回调
     handleImageSuccess(response, file) {
-      // 模拟上传成功，返回图片URL
-      const imageUrl = response && response.url ? response.url : 
-        URL.createObjectURL(file.raw);
-      this.template.question_image = imageUrl;
-      this.$message.success('图片上传成功');
+      console.log('图片上传成功回调:', response);
+      
+      if (response && response.url) {
+        this.template.question_image = response.url;
+        this.$message.success('图片上传成功');
+      } else {
+        console.error('上传响应格式异常:', response);
+        this.$message.error('上传失败：无法获取图片URL');
+      }
     },
-    
-    handleImageError(error) {
-      console.error('Image upload error:', error);
-      this.$message.error('图片上传失败');
+
+    // 上传失败回调
+    handleImageError(error, file, fileList) {
+      console.error('图片上传失败回调:', error);
+      let errorMessage = '图片上传失败';
+      if (error && error.message) {
+        errorMessage += ': ' + error.message;
+      }
+      this.$message.error(errorMessage);
     },
-    
+
+    // 移除图片
     handleImageRemove() {
       this.template.question_image = '';
-      this.$message.success('图片已移除');
+      this.$message({
+        message: '已移除图片',
+        type: 'info',
+        duration: 2000
+      });
     }
   },
   

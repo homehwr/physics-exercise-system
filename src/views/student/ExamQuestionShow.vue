@@ -91,6 +91,12 @@
 
         <!-- 题目内容（包含LaTeX公式） -->
         <div class="question-text" ref="questionText"></div>
+        <div class="question-text">
+          <van-image style="margin: 0 auto;"
+            fit="contain"
+            :src="currentQuestion.question_image"
+          />
+        </div>
         
         <!-- 参数展示区域 -->
         <div class="parameters-section" v-if="currentQuestion.generated_parameters && Object.keys(currentQuestion.generated_parameters).length > 0">
@@ -293,7 +299,8 @@ import {
   Field,
   Dialog,
   Toast,
-  Notify
+  Notify,
+  Image
 } from 'vant';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
@@ -308,6 +315,7 @@ export default {
     [Loading.name]: Loading,
     [Progress.name]: Progress,
     [Field.name]: Field,
+    [Image.name]: Image
   },
   data() {
     return {

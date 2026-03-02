@@ -253,7 +253,7 @@
               round
               width="40px"
               height="40px"
-              :src="getCreatorAvatar(examData.creator_name)"
+              :src="getCreatorAvatar(examData)"
               class="creator-avatar"
             />
             <div class="creator-details">
@@ -685,6 +685,9 @@ export default {
     },
     
     getCreatorAvatar(name) {
+      if (name.creator_head_img){
+        return name.creator_head_img
+      }
       // 使用默认头像，实际项目中可以根据实际情况处理
       return `https://api.multiavatar.com/${encodeURIComponent(name || 'teacher')}.png`;
     },

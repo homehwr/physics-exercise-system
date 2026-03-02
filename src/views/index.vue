@@ -33,7 +33,7 @@
           round
           width="50px"
           height="50px"
-          :src="userInfo.headImg || defaultAvatar"
+          :src="userInfo.head_img || defaultAvatar"
         />
         <div class="user-details">
           <h3>{{ userInfo.username }}</h3>

@@ -22,10 +22,11 @@ import { setAxiosInstance3 } from '@/api/teacher_dashboard';
 const testUrl = 'http://localhost:8000';
 
 const web = 'http://42.194.183.221:90/api';
+// const web = 'https://gnnuhwr.cloud/api';
 
-// const trueUrl = testUrl;
+const trueUrl = testUrl;
 
-const trueUrl = web;
+// const trueUrl = web;
 
 export default trueUrl;
 
@@ -121,6 +122,7 @@ Vue.prototype.$axios = axios;
 axios.defaults.baseURL = trueUrl;
 // 定义全局变量（后端路由），通过this.$apiUrl访问
 Vue.prototype.$apiUrl = trueUrl;
+Vue.prototype.$webUrl = web;
 
 new Vue({
   router,

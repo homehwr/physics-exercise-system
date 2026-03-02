@@ -132,7 +132,7 @@ export default {
         if (response.data.status === "error") {
           this.$message.error(response.data.message);
           if (response.data.message.includes('验证码')) {
-            this.getCaptcha();
+            await this.getCaptcha();
           }
         } else if (response.data.status === 'success') {
           if (this.rememberPwd){
