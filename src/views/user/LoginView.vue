@@ -148,10 +148,40 @@ export default {
           localStorage.setItem('token', response.data.token);
 
           this.$message.success(`登录成功！欢迎 ${data.username}`);
-          if (data.duty == 1){
-            router.push('/manage');
-          } else if (data.duty == 0){
-            router.push('/');
+          
+          // 获取登录前的页面路径，从URL参数中获取
+          const query = this.$route.query;
+          let redirectPath = query.returnUrl || query.redirect;
+          
+          // 解码路径（在拦截器中用encodeURIComponent编码了）
+          if (redirectPath) {
+            try {
+              redirectPath = decodeURIComponent(redirectPath);
+            } catch (e) {
+              console.error('路径解码失败:', e);
+            }
+          }
+          
+          // 如果没获取到跳转路径，根据用户权限跳转到不同页面
+          if (!redirectPath) {
+            if (data.duty == 1){
+              router.push('/manage');
+            } else if (data.duty == 0){
+              router.push('/');
+            }
+          } else {
+            // 安全检查：确保跳转路径是站内路径
+            // 避免开放重定向风险
+            if (this.isValidRedirect(redirectPath)) {
+              router.push(redirectPath);
+            } else {
+              // 如果路径不合法，跳转到默认页面
+              if (data.duty == 1){
+                router.push('/manage');
+              } else if (data.duty == 0){
+                router.push('/');
+              }
+            }
           }
         }
       } catch (error) {
@@ -174,6 +204,21 @@ export default {
         this.$message.error('获取验证码失败');
       }
     },
+    // 验证跳转路径是否合法（防止开放重定向）
+    isValidRedirect(path) {
+      // 路径必须是以/开头
+      if (!path.startsWith('/')) {
+        return false;
+      }
+      
+      // 不能是登录页本身，避免循环跳转
+      if (path.includes('/login')) {
+        return false;
+      }
+      
+      return true;
+  },
+  
   }
 };
 </script>

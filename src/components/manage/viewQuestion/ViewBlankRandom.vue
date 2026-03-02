@@ -244,7 +244,7 @@
               <div v-if="scope.row.created_by_username" class="creator-info">
                 <el-avatar
                   :size="24"
-                  :src="getAvatarUrl(scope.row.created_by)"
+                  :src="getAvatarUrl(scope.row)"
                   class="creator-avatar"
                 >
                   {{ scope.row.created_by_username.charAt(0) }}
@@ -850,9 +850,12 @@ export default {
     },
     
     // 获取头像URL
-    getAvatarUrl(userId) {
+    getAvatarUrl(user) {
+      if (user.created_by_head_img){
+        return user.created_by_head_img
+      }
       // 使用DiceBear头像服务
-      return `https://api.dicebear.com/7.x/avataaars/svg?seed=${userId || 'user'}`;
+      return `https://api.dicebear.com/7.x/avataaars/svg?seed=${user.created_by || 'user'}`;
     }
   }
 };

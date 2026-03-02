@@ -24,9 +24,8 @@ const testUrl = 'http://localhost:8000';
 const web = 'http://42.194.183.221:90/api';
 // const web = 'https://gnnuhwr.cloud/api';
 
-const trueUrl = testUrl;
-
-// const trueUrl = web;
+// const trueUrl = testUrl;
+const trueUrl = web;
 
 export default trueUrl;
 
@@ -89,7 +88,10 @@ axios.interceptors.response.use(
         
         // 如果当前不是登录页，则跳转到登录页
         if (!window.location.pathname.includes('/login')) {
-          window.location.href = '/login';
+          // 获取当前页面的完整路径（包含查询参数）
+          const returnUrl = encodeURIComponent(window.location.pathname + window.location.search);
+          // 跳转到登录页，并附上要返回的地址
+          window.location.href = `/login?returnUrl=${returnUrl}`;
         }
       }
     }

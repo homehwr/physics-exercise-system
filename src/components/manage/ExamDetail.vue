@@ -821,6 +821,18 @@
               <div v-if="question.content" class="question-content-section">
                 <h4>题目内容：</h4>
                 <div class="question-content" v-html="renderQuestionContent(question)"></div>
+                <div v-if="question.question_image" class="question-content">
+                  <el-image
+                    :preview-src-list="[question.question_image]"
+                    :src="question.question_image"
+                    fit="contain"
+                    lazy>
+                    <div slot="error" class="image-slot">
+                      <i class="el-icon-picture-outline"></i>
+                    </div>
+                  </el-image>
+                </div>
+
                 
                 <!-- 知识点 -->
                 <div v-if="question.knowledge_details && question.knowledge_details.length" 
