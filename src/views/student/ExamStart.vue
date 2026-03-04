@@ -411,6 +411,13 @@ export default {
     }
   },
   mounted() {
+    if (!localStorage.getItem('token')){
+      this.$message.warning("未获取到用户信息，请重新登录！");
+      const returnUrl = encodeURIComponent(window.location.pathname + window.location.search);
+      // 跳转到登录页，并附上要返回的地址
+      this.$router.replace(`/login?returnUrl=${returnUrl}`);
+      return;
+    }
     window.scrollTo(0, 0);
     // 从路由获取试卷ID
     this.examId = this.$route.params.exam_id || this.$route.query.exam_id;

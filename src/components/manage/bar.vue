@@ -181,6 +181,14 @@ export default {
       this.$store.commit('SET_TOKEN', null);
     },
   },
+  created(){
+    if (!localStorage.getItem('token')){
+      this.$message.warning("未获取到用户信息，请重新登录！");
+      const returnUrl = encodeURIComponent(window.location.pathname + window.location.search);
+      // 跳转到登录页，并附上要返回的地址
+      this.$router.replace(`/login?returnUrl=${returnUrl}`);
+    }
+  },
   mounted() {
     if (!this.$store.state.User.duty || this.$store.state.User.duty==0){
       this.$message.error("您当前无权限进入管理后台！");

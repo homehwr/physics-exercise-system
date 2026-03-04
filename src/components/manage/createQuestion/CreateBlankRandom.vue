@@ -315,7 +315,7 @@
             <div class="image-upload-section">
               <el-upload
                 class="image-uploader"
-                action="https://gnnuhwr.cloud/api/upload/image"
+                action="http://42.194.183.221:90/api/upload/image"
                 :show-file-list="false"
                 :before-upload="beforeImageUpload"
                 :on-success="handleImageSuccess"
