@@ -1,6 +1,5 @@
 import Vue from "vue";
 import VueRouter from "vue-router";
-import HomeView from "../views/HomeView.vue";
 
 Vue.use(VueRouter);
 
@@ -8,36 +7,33 @@ const routes = [
   {
     path: "/",
     name: "home",
-    component: () => import(/* webpackChunkName: "login" */ "../views/index.vue"),
+    component: () => import(/* webpackChunkName: "home-index" */ "../views/index.vue"),
   },
   {
     path: "/about",
     name: "about",
-    // route level code-splitting
-    // this generates a separate chunk (about.[hash].js) for this route
-    // which is lazy-loaded when the route is visited.
     component: () =>
       import(/* webpackChunkName: "about" */ "../views/AboutView.vue"),
   },
   {
     path: "/login",
     name: "login",
-    component: () => import(/* webpackChunkName: "user" */ "../views/user/LoginView.vue"),
+    component: () => import(/* webpackChunkName: "user-login" */ "../views/user/LoginView.vue"),
   },
   {
     path: "/info",
     name: "info",
-    component: () => import(/* webpackChunkName: "user" */ "../views/user/info.vue"),
+    component: () => import(/* webpackChunkName: "user-info" */ "../views/user/info.vue"),
   },
   {
     path: '/change-password',
     name: 'change-password',
-    component: () => import(/* webpackChunkName: "user" */ '../views/user/changePwd.vue')
+    component: () => import(/* webpackChunkName: "user-change-password" */ '../views/user/changePwd.vue')
   },
   {
     path: '/manage',
     name: 'manage',
-    component: () => import(/* webpackChunkName: "manage" */ '../components/manage/bar.vue'),
+    component: () => import(/* webpackChunkName: "manage-layout" */ '../components/manage/bar.vue'),
     redirect: "/manage/index",
     children: [
       {
@@ -114,7 +110,7 @@ const routes = [
       {
         path: '/exam/preview/:examId',
         name: 'ExamPreview',
-        component: () => import(/* webpackChunkName: "exam" */ '../components/manage/ExamPreview.vue'),
+        component: () => import(/* webpackChunkName: "exam-preview" */ '../components/manage/ExamPreview.vue'),
         props: true,
         meta: { 
           title: '试卷预览',
@@ -130,32 +126,32 @@ const routes = [
   {
     path: '/scan',
     name: 'scan',
-    component: () => import(/* webpackChunkName: "student" */ '../views/student/ScanPage.vue')
+    component: () => import(/* webpackChunkName: "student-exam" */ '../views/student/ScanPage.vue')
   },
   {
     path: '/exam-start',
     name: 'exam-start',
-    component: () => import(/* webpackChunkName: "student" */ '../views/student/ExamStart.vue') 
+    component: () => import(/* webpackChunkName: "student-exam" */ '../views/student/ExamStart.vue') 
   },
   {
     path: '/exam-question-show',
     name: 'exam-question-show',
-    component: () => import(/* webpackChunkName: "student" */ '../views/student/ExamQuestionShow.vue') 
+    component: () => import(/* webpackChunkName: "student-exam" */ '../views/student/ExamQuestionShow.vue') 
   },
   {
     path: '/exam-result',
     name: 'exam-result',
-    component: () => import(/* webpackChunkName: "student" */ '../views/student/ExamResult.vue') 
+    component: () => import(/* webpackChunkName: "student-exam" */ '../views/student/ExamResult.vue') 
   },
   {
     path: '/exam-result-detail',
     name: 'exam-result-detail',
-    component: () => import(/* webpackChunkName: "student" */ '../views/student/ExamResultDetail.vue') 
+    component: () => import(/* webpackChunkName: "student-exam" */ '../views/student/ExamResultDetail.vue') 
   },
   {
     path: '/optics',
     name: 'RefractionExperiment',
-    component: () => import('../components/hwr/RefractionExperiment.vue'),
+    component: () => import(/* webpackChunkName: "experiment-optics" */ '../components/hwr/RefractionExperiment.vue'),
     meta: {
       title: '光的折射定律探究实验'
     }

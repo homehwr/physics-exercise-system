@@ -19,6 +19,8 @@ import { setAxiosInstance } from '@/api/knowledge';
 import { setAxiosInstance2 } from '@/api/exam';
 import { setAxiosInstance3 } from '@/api/teacher_dashboard';
 
+import 'katex/dist/katex.min.css';
+
 const testUrl = 'http://localhost:8000';
 
 // const web = 'http://42.194.183.221:90/api';

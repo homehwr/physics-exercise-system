@@ -1736,7 +1736,7 @@ export default {
 
 <!-- 全局KaTeX样式 -->
 <style>
-@import url('https://cdn.jsdelivr.net/npm/katex@0.13.24/dist/katex.min.css');
+/* @import url('https://cdn.jsdelivr.net/npm/katex@0.13.24/dist/katex.min.css'); */
 
 /* 自定义KaTeX样式 */
 .katex {

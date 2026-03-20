@@ -1344,7 +1344,7 @@ export default {
 <!-- 全局 KaTeX 样式 -->
 <style>
 /* 确保 KaTeX 字体正确加载 */
-@import url('https://cdn.jsdelivr.net/npm/katex@0.13.24/dist/katex.min.css');
+/* @import url('https://cdn.jsdelivr.net/npm/katex@0.13.24/dist/katex.min.css'); */
 
 /* 自定义 KaTeX 样式 */
 .katex {

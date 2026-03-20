@@ -545,8 +545,8 @@ export default {
           await this.checkCompletedExam();
         }
         
-        // 3. 如果没有历史记录或允许多次答题，调用start-exam开始考试
-        if (this.canStartExam && (!this.historyData || this.historyData.can_start_new)) {
+        // 3. 关键修改：无论是否有历史记录，只要可以开始考试，就尝试获取考试记录
+        if (this.canStartExam) {
           await this.startExamCheck();
         }
         
@@ -591,36 +591,52 @@ export default {
     },
     
     async startExamCheck() {
-      const startExamRequest = {
-        exam_id: this.examId,
-        account: this.$store.state.User.account
-      };
-      
-      const startExamResponse = await this.$axios.post('/student-exam/start-exam', startExamRequest);
-      
-      if (startExamResponse.data.success) {
-        this.existingExamData = startExamResponse.data.data;
-        this.examRecordId = this.existingExamData.exam_record_id;
+      try {
+        const startExamRequest = {
+          exam_id: this.examId,
+          account: this.$store.state.User.account
+        };
         
-        console.log('考试记录信息:', this.existingExamData);
+        const startExamResponse = await this.$axios.post('/student-exam/start-exam', startExamRequest);
         
-        // 如果已经有进行中的考试，但还没有开始（status=0），可以开始
-        if (this.existingExamData.has_started === false) {
-          this.canStartExam = true;
-          this.startButtonText = '开始答题';
-        } else if (this.existingExamData.has_started === true) {
-          // 如果已经开始，但未完成，可以继续
-          this.canStartExam = true;
-          this.startButtonText = '继续答题';
+        if (startExamResponse.data.success) {
+          this.existingExamData = startExamResponse.data.data;
+          
+          // 关键修改：确保 exam_record_id 存在
+          if (this.existingExamData.exam_record_id) {
+            this.examRecordId = this.existingExamData.exam_record_id;
+          } else if (this.existingExamData.examRecordId) {
+            // 兼容不同的命名风格
+            this.examRecordId = this.existingExamData.examRecordId;
+          } else {
+            console.error('考试记录ID为空:', this.existingExamData);
+            Toast.fail('考试记录创建失败，请重试');
+            return;
+          }
+          
+          console.log('考试记录信息:', this.existingExamData, 'examRecordId:', this.examRecordId);
+          
+          // 如果已经有进行中的考试，但还没有开始（status=0），可以开始
+          if (this.existingExamData.has_started === false) {
+            this.canStartExam = true;
+            this.startButtonText = '开始答题';
+          } else if (this.existingExamData.has_started === true) {
+            // 如果已经开始，但未完成，可以继续
+            this.canStartExam = true;
+            this.startButtonText = '继续答题';
+          }
+          
+          // 检查是否已经完成
+          if (this.existingExamData.exam_completed) {
+            this.canStartExam = false;
+            this.startButtonText = '考试已完成';
+          }
+        } else {
+          Toast.fail(startExamResponse.data.message || '开始考试失败');
         }
-        
-        // 检查是否已经完成
-        if (this.existingExamData.exam_completed) {
-          this.canStartExam = false;
-          this.startButtonText = '考试已完成';
-        }
-      } else {
-        Toast.fail(startExamResponse.data.message || '开始考试失败');
+      } catch (error) {
+        console.error('开始考试检查失败:', error);
+        Toast.fail('开始考试检查失败，请重试');
       }
     },
     
