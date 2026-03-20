@@ -369,8 +369,8 @@ export default {
       if (this.examData.is_score_visible) {
         settings.push('显示分数')
       }
-      if (this.examData.allow_early_submit) {
-        settings.push('允许提前交卷')
+      if (this.examData.allow_multiple_attempts) {
+        settings.push('允许多次答题')
       }
       return settings
     },

@@ -1,6 +1,6 @@
 <template>
   <div class="exam-start-page">
-    <!-- 顶部导航栏 - 修改为绿色渐变 -->
+    <!-- 顶部导航栏 -->
     <van-nav-bar
       :title="examData?.title || '试卷详情'"
       left-text="返回"
@@ -42,74 +42,140 @@
         <p class="exam-description" v-if="examData.description">
           {{ examData.description }}
         </p>
-        <p style="text-align: right; font-size: xx-small;">答题人：{{ $store.state.User.username }}</p>
+        <p style="text-align: right; font-size: xx-small; margin-top: 8px; color: #7f8c8d;">
+          答题人：{{ $store.state.User.username }}
+        </p>
       </div>
       
-      <!-- 已完成考试结果显示 -->
-      <div class="completed-exam-result" v-if="completedExamData">
-        <div class="result-header">
-          <van-icon name="certificate" color="#FFD700" size="24px" />
-          <h3 class="result-title">已完成的考试</h3>
+      <!-- 历史答题记录统计 -->
+      <div class="history-summary-card" v-if="historyData?.history_records?.length > 0">
+        <div class="summary-header">
+          <van-icon name="bar-chart-o" color="#3498db" size="20px" />
+          <h3 class="summary-title">我的答题记录</h3>
         </div>
         
-        <div class="result-summary">
-          <div class="score-display">
-            <div class="score-value">{{ completedExamData.total_score }}</div>
-            <div class="score-label">得分</div>
+        <div class="summary-stats">
+          <div class="stat-item">
+            <div class="stat-value">{{ historyData.attempt_count }}</div>
+            <div class="stat-label">答题次数</div>
           </div>
-          <div class="score-info">
-            <div class="score-item">
-              <van-icon name="passed" color="#2ecc71" size="16px" />
-              <span>等级：{{ completedExamData.score_level }}</span>
-            </div>
-            <div class="score-item">
-              <van-icon name="clock-o" color="#3498db" size="16px" />
-              <span>用时：{{ formatDuration(completedExamData.total_time_used) }}</span>
-            </div>
-            <div class="score-item">
-              <van-icon name="completed" color="#3498db" size="16px" />
-              <span>答题：{{ completedExamData.answered_questions }}/{{ completedExamData.total_questions }}</span>
-            </div>
-            <div class="score-item">
-              <van-icon name="calendar-o" color="#3498db" size="16px" />
-              <span>提交：{{ formatDateTime(completedExamData.submit_time) }}</span>
-            </div>
+          <div class="stat-item best-score">
+            <div class="stat-value">{{ historyData.best_score }}</div>
+            <div class="stat-label">最佳成绩</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-value">{{ historyData.average_score }}</div>
+            <div class="stat-label">平均分</div>
           </div>
         </div>
         
-        <!-- 批改状态 -->
-        <div class="review-status" :class="`status-${completedExamData.status}`">
-          <van-icon 
-            :name="completedExamData.status === 3 ? 'passed' : 'clock-o'" 
-            :color="completedExamData.status === 3 ? '#2ecc71' : '#f39c12'" 
-            size="16px" 
-          />
-          <span>{{ completedExamData.review_status }}</span>
-        </div>
-        
-        <!-- 查看结果按钮 -->
-        <van-button 
-          round 
-          type="success" 
-          size="small" 
-          @click="viewExamResult"
-          class="view-result-button"
-        >
-          <van-icon name="description" />
-          查看考试结果
-        </van-button>
-        
-        <!-- 是否可以重新开始 -->
-        <div class="restart-info" v-if="!completedExamData.can_restart">
+        <div class="attempts-info" v-if="!historyData.allow_multiple_attempts && historyData.attempt_count > 0">
           <van-icon name="info-o" color="#f39c12" size="14px" />
-          <span>该试卷不允许重新开始</span>
+          <span>此试卷不允许多次答题，您已使用{{ historyData.attempt_count }}次机会</span>
+        </div>
+        
+        <div class="attempts-info" v-else-if="historyData.allow_multiple_attempts">
+          <van-icon name="info-o" color="#2ecc71" size="14px" />
+          <span>此试卷允许多次答题，您可以继续尝试</span>
         </div>
       </div>
       
-      <!-- 状态提示 -->
-      <div class="status-alert" v-if="!canStartExam && examData.accessible_message && !completedExamData">
-        <van-icon :name="getStatusIcon(examData.status)" :color="getStatusColor(examData.status)" />
-        <span class="status-message">{{ examData.accessible_message }}</span>
+      <!-- 历史答题记录列表 -->
+      <div class="history-records-section" v-if="historyData?.history_records?.length > 0">
+        <div class="section-header">
+          <h3 class="section-title">历史答题记录</h3>
+          <span class="records-count">{{ historyData.history_records.length }} 条记录</span>
+        </div>
+        
+        <div class="history-list">
+          <div 
+            v-for="record in historyData.history_records" 
+            :key="record.exam_record_id"
+            class="history-record-card"
+            :class="{
+              'best-record': record.is_best_score,
+              'latest-record': record.is_latest
+            }"
+            @click="viewExamResult(record)"
+          >
+            <div class="record-header">
+              <div class="record-meta">
+                <van-tag 
+                  :type="getStatusTagType(record.status)" 
+                  size="mini"
+                  class="status-tag"
+                >
+                  {{ record.status_display }}
+                </van-tag>
+                <span class="review-status">{{ record.review_status }}</span>
+              </div>
+              <div class="record-time">
+                <span class="submit-time">{{ formatDateTime(record.submit_time) || '未提交' }}</span>
+              </div>
+            </div>
+            
+            <div class="record-content">
+              <div class="score-section">
+                <div class="score-display">
+                  <span class="score-value">{{ record.total_score }}</span>
+                  <span class="score-divider">/</span>
+                  <span class="total-score">{{ record.exam_total_score }}</span>
+                </div>
+                <div class="score-percentage">
+                  <van-tag 
+                    :type="getScoreTagType(record.score_percentage)" 
+                    size="mini"
+                    class="score-tag"
+                  >
+                    {{ record.score_percentage }}%
+                  </van-tag>
+                  <span class="score-level">{{ record.score_level }}</span>
+                </div>
+              </div>
+              
+              <div class="record-stats">
+                <div class="stat-item">
+                  <van-icon name="clock-o" size="12px" color="#7f8c8d" />
+                  <span class="stat-text">{{ formatDuration(record.total_time_used) }}</span>
+                </div>
+                <div class="stat-item">
+                  <van-icon name="completed" size="12px" color="#7f8c8d" />
+                  <span class="stat-text">{{ record.answered_questions }}/{{ record.total_questions }}</span>
+                </div>
+              </div>
+              
+              <div class="record-badges">
+                <van-tag v-if="record.is_best_score" type="success" size="mini" plain>
+                  最佳成绩
+                </van-tag>
+                <van-tag v-if="record.is_latest" type="primary" size="mini" plain>
+                  最新答题
+                </van-tag>
+              </div>
+            </div>
+            
+            <div class="record-actions">
+              <van-button 
+                size="mini" 
+                type="primary" 
+                plain
+                @click.stop="viewExamResult(record)"
+                class="view-btn"
+              >
+                查看详情
+              </van-button>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- 首次答题提示 -->
+      <div class="first-attempt-card" v-else-if="historyData && historyData.history_records?.length === 0">
+        <div class="first-attempt-content">
+          <van-icon name="edit" color="#3498db" size="40px" />
+          <h3 class="first-attempt-title">首次答题</h3>
+          <p class="first-attempt-desc">您还未参加过此试卷的答题，点击下方按钮开始答题</p>
+        </div>
       </div>
       
       <!-- 基本信息网格 -->
@@ -213,9 +279,9 @@
               <van-icon name="passed" color="#2ecc71" />
               <span>答题后可见分数</span>
             </div>
-            <div class="rule-item" v-if="examData.allow_early_submit">
+            <div class="rule-item" v-if="examData.allow_multiple_attempts">
               <van-icon name="passed" color="#2ecc71" />
-              <span>允许提前交卷</span>
+              <span>允许多次答题</span>
             </div>
             <div class="rule-item" v-if="examData.exam_mode">
               <van-icon name="passed" color="#2ecc71" />
@@ -270,7 +336,7 @@
       </div>
       
       <!-- 重要提示 -->
-      <div class="important-notice" v-if="canStartExam && !completedExamData">
+      <div class="important-notice" v-if="canStartExam && (!historyData || historyData.history_records?.length === 0)">
         <van-icon name="info-o" color="#f39c12" size="16px" />
         <div class="notice-content">
           <h4>重要提示</h4>
@@ -282,7 +348,7 @@
       </div>
       
       <!-- 不可开始提示 -->
-      <div class="warning-notice" v-else-if="examData && examData.accessible_message && !completedExamData">
+      <div class="warning-notice" v-else-if="examData && examData.accessible_message && (!historyData || historyData.history_records?.length === 0)">
         <van-icon name="warning-o" color="#e74c3c" size="16px" />
         <div class="notice-content">
           <h4>无法开始答题</h4>
@@ -326,7 +392,7 @@
     </div>
     
     <!-- 开始答题按钮 -->
-    <div class="start-button-container" v-if="examData && !loading && !completedExamData">
+    <div class="start-button-container" v-if="examData && !loading">
       <van-button 
         round 
         type="primary" 
@@ -395,7 +461,7 @@ export default {
       canStartExam: false,
       startButtonText: '开始答题',
       examRecordId: null,
-      completedExamData: null, // 存储已完成的考试数据
+      historyData: null, // 存储历史答题记录
       existingExamData: null, // 存储已存在但未完成的考试数据
     };
   },
@@ -435,7 +501,7 @@ export default {
       this.loading = true;
       this.errorMessage = '';
       this.examData = null;
-      this.completedExamData = null;
+      this.historyData = null;
       this.existingExamData = null;
       
       try {
@@ -454,69 +520,107 @@ export default {
         // 检查试卷状态
         this.checkExamStatus();
         
-        // 2. 检查是否有已完成的考试记录
-        const checkCompletedRequest = {
-          exam_id: this.examId,
-          account: this.$store.state.User.account
-        };
-        
-        const checkCompletedResponse = await this.$axios.post('/student-exam/check-completed-exam', checkCompletedRequest);
-        
-        if (checkCompletedResponse.data.success) {
-          if (checkCompletedResponse.data.data?.has_completed_exam) {
-            // 有已完成的考试记录
-            this.completedExamData = checkCompletedResponse.data.data;
-            console.log('已完成的考试记录:', this.completedExamData);
-            
-            // 如果有已完成考试，不能开始新考试
-            this.canStartExam = false;
-            this.startButtonText = '考试已完成';
-            
-            this.loading = false;
-            return;
-          }
+        // 2. 获取历史答题记录
+        try {
+          const historyResponse = await this.$axios.get(`/student-exam/exam-history/${this.examId}`);
           
-          // 3. 如果没有已完成考试，调用start-exam开始考试
-          const startExamRequest = {
-            exam_id: this.examId,
-            account: this.$store.state.User.account
-          };
-          
-          const startExamResponse = await this.$axios.post('/student-exam/start-exam', startExamRequest);
-          
-          if (startExamResponse.data.success) {
-            this.existingExamData = startExamResponse.data.data;
-            this.examRecordId = this.existingExamData.exam_record_id;
+          if (historyResponse.data.success) {
+            this.historyData = historyResponse.data.data;
             
-            console.log('考试记录信息:', this.existingExamData);
-            
-            // 如果已经有进行中的考试，但还没有开始（status=0），可以开始
-            if (this.existingExamData.has_started === false) {
-              this.canStartExam = true;
-              this.startButtonText = '开始答题';
-            } else if (this.existingExamData.has_started === true) {
-              // 如果已经开始，但未完成，可以继续
-              this.canStartExam = true;
-              this.startButtonText = '继续答题';
+            // 根据历史记录和试卷设置判断是否可以开始新考试
+            if (this.historyData && this.historyData.history_records.length > 0) {
+              // 如果有历史记录
+              this.canStartExam = this.historyData.can_start_new && this.canStartExam;
+              
+              if (!this.historyData.allow_multiple_attempts && this.historyData.attempt_count > 0) {
+                this.startButtonText = '已答题';
+              } else if (this.historyData.allow_multiple_attempts && this.canStartExam) {
+                this.startButtonText = '再次答题';
+              }
             }
-            
-            // 检查是否已经完成
-            if (this.existingExamData.exam_completed) {
-              this.canStartExam = false;
-              this.startButtonText = '考试已完成';
-            }
-          } else {
-            Toast.fail(startExamResponse.data.message || '开始考试失败');
           }
-        } else {
-          Toast.fail(checkCompletedResponse.data.message || '检查考试状态失败');
+        } catch (historyError) {
+          console.log('获取历史记录失败，可能是接口不存在，使用旧逻辑:', historyError);
+          // 如果新接口不存在，使用旧的逻辑
+          await this.checkCompletedExam();
         }
+        
+        // 3. 如果没有历史记录或允许多次答题，调用start-exam开始考试
+        if (this.canStartExam && (!this.historyData || this.historyData.can_start_new)) {
+          await this.startExamCheck();
+        }
+        
       } catch (error) {
         console.error('获取试卷信息失败:', error);
         this.errorMessage = '网络错误，请稍后重试';
         Toast.fail('网络错误，请检查网络连接');
       } finally {
         this.loading = false;
+      }
+    },
+    
+    async checkCompletedExam() {
+      // 旧的检查已完成考试逻辑
+      const checkCompletedRequest = {
+        exam_id: this.examId,
+        account: this.$store.state.User.account
+      };
+      
+      const checkCompletedResponse = await this.$axios.post('/student-exam/check-completed-exam', checkCompletedRequest);
+      
+      if (checkCompletedResponse.data.success) {
+        if (checkCompletedResponse.data.data?.has_completed_exam) {
+          // 有已完成的考试记录
+          this.historyData = {
+            history_records: [{
+              exam_record_id: checkCompletedResponse.data.data.exam_record_id,
+              ...checkCompletedResponse.data.data
+            }],
+            best_score: checkCompletedResponse.data.data.best_score || checkCompletedResponse.data.data.total_score,
+            average_score: checkCompletedResponse.data.data.total_score,
+            attempt_count: checkCompletedResponse.data.data.total_attempts || 1,
+            allow_multiple_attempts: checkCompletedResponse.data.data.allow_multiple_attempts,
+            can_start_new: checkCompletedResponse.data.data.can_start_new
+          };
+          
+          // 如果有已完成考试，不能开始新考试
+          this.canStartExam = false;
+          this.startButtonText = '考试已完成';
+        }
+      }
+    },
+    
+    async startExamCheck() {
+      const startExamRequest = {
+        exam_id: this.examId,
+        account: this.$store.state.User.account
+      };
+      
+      const startExamResponse = await this.$axios.post('/student-exam/start-exam', startExamRequest);
+      
+      if (startExamResponse.data.success) {
+        this.existingExamData = startExamResponse.data.data;
+        this.examRecordId = this.existingExamData.exam_record_id;
+        
+        console.log('考试记录信息:', this.existingExamData);
+        
+        // 如果已经有进行中的考试，但还没有开始（status=0），可以开始
+        if (this.existingExamData.has_started === false) {
+          this.canStartExam = true;
+          this.startButtonText = '开始答题';
+        } else if (this.existingExamData.has_started === true) {
+          // 如果已经开始，但未完成，可以继续
+          this.canStartExam = true;
+          this.startButtonText = '继续答题';
+        }
+        
+        // 检查是否已经完成
+        if (this.existingExamData.exam_completed) {
+          this.canStartExam = false;
+          this.startButtonText = '考试已完成';
+        }
+      } else {
+        Toast.fail(startExamResponse.data.message || '开始考试失败');
       }
     },
     
@@ -593,12 +697,12 @@ export default {
     },
     
     // 查看考试结果
-    viewExamResult() {
-      if (this.completedExamData && this.completedExamData.exam_record_id) {
+    viewExamResult(record) {
+      if (record && record.exam_record_id) {
         this.$router.push({
           path: `/exam-result-detail`,
           query: {
-            exam_record_id: this.completedExamData.exam_record_id
+            exam_record_id: record.exam_record_id
           }
         });
       }
@@ -662,6 +766,24 @@ export default {
         2: 'danger'     // 已结束
       };
       return statusMap[status] || 'default';
+    },
+    
+    getStatusTagType(status) {
+      const statusMap = {
+        0: 'default',   // 未开始
+        1: 'primary',   // 进行中
+        2: 'warning',   // 已交卷
+        3: 'success',   // 已批改
+        4: 'danger'     // 超时交卷
+      };
+      return statusMap[status] || 'default';
+    },
+    
+    getScoreTagType(percentage) {
+      if (percentage >= 90) return 'success';
+      if (percentage >= 80) return 'primary';
+      if (percentage >= 60) return 'warning';
+      return 'danger';
     },
     
     getStatusIcon(status) {
@@ -772,130 +894,73 @@ export default {
   box-shadow: 0 4px 15px rgba(0, 0, 0, 0.06);
 }
 
-/* 已完成考试结果显示 */
-.completed-exam-result {
-  background: linear-gradient(135deg, #f8f9fa 0%, #e8f5e8 100%);
+/* 历史答题记录统计 */
+.history-summary-card {
+  background: linear-gradient(135deg, #f8f9fa 0%, #e8f4fd 100%);
   border-radius: 12px;
   padding: 20px;
   margin-bottom: 20px;
-  border: 2px solid #2ecc71;
-  position: relative;
-  overflow: hidden;
+  border: 1px solid rgba(52, 152, 219, 0.2);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
 }
 
-.completed-exam-result::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 60px;
-  height: 60px;
-  background: #2ecc71;
-  border-radius: 0 0 0 100%;
-  opacity: 0.1;
-}
-
-.result-header {
+.summary-header {
   display: flex;
   align-items: center;
   margin-bottom: 15px;
 }
 
-.result-title {
+.summary-title {
   font-size: 18px;
   font-weight: 600;
   color: #2c3e50;
   margin: 0 0 0 10px;
 }
 
-.result-summary {
-  display: flex;
-  align-items: center;
+.summary-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 15px;
   margin-bottom: 15px;
-  padding-bottom: 15px;
-  border-bottom: 1px solid rgba(52, 152, 219, 0.1);
 }
 
-.score-display {
+.stat-item {
   text-align: center;
-  padding: 10px 20px;
-  background: linear-gradient(135deg, #3498db, #2ecc71);
-  border-radius: 10px;
-  color: white;
-  margin-right: 20px;
-  min-width: 80px;
+  padding: 12px 8px;
+  background: white;
+  border-radius: 8px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+  transition: all 0.3s ease;
 }
 
-.score-value {
-  font-size: 28px;
-  font-weight: bold;
-  line-height: 1;
+.stat-item:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
 }
 
-.score-label {
-  font-size: 14px;
-  opacity: 0.9;
-  margin-top: 5px;
-}
-
-.score-info {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.score-item {
-  display: flex;
-  align-items: center;
-  font-size: 13px;
-  color: #5d6d7e;
-}
-
-.score-item .van-icon {
-  margin-right: 8px;
-  flex-shrink: 0;
-}
-
-.review-status {
-  display: inline-flex;
-  align-items: center;
-  padding: 6px 12px;
-  border-radius: 20px;
-  font-size: 12px;
-  font-weight: 500;
-  margin-bottom: 15px;
-}
-
-.review-status.status-3 {
-  background: rgba(46, 204, 113, 0.1);
-  color: #2ecc71;
+.stat-item.best-score {
+  background: linear-gradient(135deg, rgba(46, 204, 113, 0.1), rgba(52, 152, 219, 0.1));
   border: 1px solid rgba(46, 204, 113, 0.2);
 }
 
-.review-status.status-4 {
-  background: rgba(243, 156, 18, 0.1);
-  color: #f39c12;
-  border: 1px solid rgba(243, 156, 18, 0.2);
+.stat-value {
+  font-size: 24px;
+  font-weight: bold;
+  color: #3498db;
+  line-height: 1.2;
+  margin-bottom: 4px;
 }
 
-.review-status .van-icon {
-  margin-right: 6px;
+.stat-item.best-score .stat-value {
+  color: #2ecc71;
 }
 
-.view-result-button {
-  width: 100%;
-  background: linear-gradient(135deg, #2ecc71, #27ae60);
-  border: none;
-  box-shadow: 0 4px 10px rgba(46, 204, 113, 0.3);
-  margin-bottom: 10px;
+.stat-label {
+  font-size: 12px;
+  color: #7f8c8d;
 }
 
-.view-result-button .van-icon {
-  margin-right: 8px;
-}
-
-.restart-info {
+.attempts-info {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -904,10 +969,256 @@ export default {
   padding: 8px;
   background: rgba(243, 156, 18, 0.05);
   border-radius: 6px;
+  margin-top: 10px;
 }
 
-.restart-info .van-icon {
+.attempts-info .van-icon {
   margin-right: 6px;
+}
+
+/* 历史答题记录列表 */
+.history-records-section {
+  margin-bottom: 20px;
+}
+
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 15px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.section-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: #2c3e50;
+  margin: 0;
+}
+
+.records-count {
+  font-size: 12px;
+  color: #7f8c8d;
+  background: rgba(52, 152, 219, 0.1);
+  padding: 4px 8px;
+  border-radius: 12px;
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 400px;
+  overflow-y: auto;
+  padding-right: 5px;
+}
+
+.history-record-card {
+  background: white;
+  border-radius: 12px;
+  padding: 16px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  transition: all 0.3s ease;
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+}
+
+/* 为历史记录卡片内部的 stat-item 添加特定选择器，避免样式冲突 */
+.history-record-card .stat-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0; /* 移除可能的内边距 */
+  background: none; /* 移除可能的后台色 */
+  box-shadow: none; /* 移除可能的阴影 */
+  margin: 0; /* 确保外边距为0 */
+}
+
+.history-record-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+.history-record-card::after {
+  content: '';
+  display: table; /* 或 'block' */
+  clear: both;
+}
+
+.history-record-card.best-record {
+  border: 2px solid #2ecc71;
+  background: linear-gradient(135deg, rgba(46, 204, 113, 0.05), white);
+}
+
+.history-record-card.best-record::before {
+  content: '最佳成绩';
+  position: absolute;
+  top: 0;
+  right: 0;
+  background: #2ecc71;
+  color: white;
+  font-size: 10px;
+  font-weight: bold;
+  padding: 2px 8px;
+  border-radius: 0 0 0 8px;
+}
+
+.history-record-card.latest-record {
+  border: 2px solid #3498db;
+  background: linear-gradient(135deg, rgba(52, 152, 219, 0.05), white);
+}
+
+.record-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.record-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.review-status {
+  font-size: 12px;
+  color: #7f8c8d;
+  background: rgba(127, 140, 141, 0.1);
+  padding: 2px 6px;
+  border-radius: 10px;
+}
+
+.record-time {
+  font-size: 12px;
+  color: #7f8c8d;
+}
+
+.submit-time {
+  white-space: nowrap;
+}
+
+.record-content {
+  margin-bottom: 12px;
+}
+
+.score-section {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.score-display {
+  display: flex;
+  align-items: baseline;
+}
+
+.score-value {
+  font-size: 28px;
+  font-weight: bold;
+  color: #3498db;
+}
+
+.history-record-card.best-record .score-value {
+  color: #2ecc71;
+}
+
+.score-divider {
+  font-size: 20px;
+  color: #bdc3c7;
+  margin: 0 4px;
+}
+
+.total-score {
+  font-size: 16px;
+  color: #7f8c8d;
+}
+
+.score-percentage {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.score-tag {
+  font-weight: bold;
+}
+
+.score-level {
+  font-size: 12px;
+  color: #7f8c8d;
+}
+
+.record-stats {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 12px;
+  flex-wrap: wrap; /* 防止内容溢出 */
+}
+
+.stat-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.stat-text {
+  font-size: 12px;
+  color: #7f8c8d;
+}
+
+.record-badges {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.record-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 12px;
+  border-top: 1px solid #f0f0f0;
+}
+
+.view-btn {
+  min-width: 80px;
+}
+
+/* 首次答题提示 */
+.first-attempt-card {
+  background: linear-gradient(135deg, #f8f9fa 0%, #e8f4fd 100%);
+  border-radius: 12px;
+  padding: 40px 20px;
+  margin-bottom: 20px;
+  text-align: center;
+  border: 2px dashed #3498db;
+}
+
+.first-attempt-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.first-attempt-title {
+  font-size: 20px;
+  font-weight: 600;
+  color: #2c3e50;
+  margin: 0;
+}
+
+.first-attempt-desc {
+  font-size: 14px;
+  color: #7f8c8d;
+  margin: 0;
+  line-height: 1.5;
+  max-width: 80%;
 }
 
 /* 试卷标题区域 */
@@ -1317,6 +1628,25 @@ export default {
   margin: 0 2px;
 }
 
+/* 滚动条样式 */
+.history-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.history-list::-webkit-scrollbar-track {
+  background: #f1f1f1;
+  border-radius: 3px;
+}
+
+.history-list::-webkit-scrollbar-thumb {
+  background: #c1c1c1;
+  border-radius: 3px;
+}
+
+.history-list::-webkit-scrollbar-thumb:hover {
+  background: #a8a8a8;
+}
+
 /* 响应式调整 */
 @media (max-width: 480px) {
   .exam-start-page {
@@ -1351,17 +1681,12 @@ export default {
     font-size: 22px;
   }
   
-  .score-display {
-    min-width: 70px;
-    padding: 8px 15px;
+  .summary-stats {
+    gap: 10px;
   }
   
-  .score-value {
-    font-size: 24px;
-  }
-  
-  .stats-info {
-    gap: 12px;
+  .stat-value {
+    font-size: 20px;
   }
   
   .start-button {
@@ -1378,6 +1703,14 @@ export default {
     margin-left: 0;
     margin-top: 8px;
     align-self: flex-start;
+  }
+  
+  .score-value {
+    font-size: 24px;
+  }
+  
+  .history-record-card {
+    padding: 12px;
   }
 }
 
@@ -1409,20 +1742,25 @@ export default {
     font-size: 12px;
   }
   
-  .score-display {
-    min-width: 60px;
-    padding: 6px 10px;
-  }
-  
   .score-value {
     font-size: 20px;
+  }
+  
+  .summary-stats {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  
+  .stat-value {
+    font-size: 18px;
   }
 }
 
 /* 动画效果 */
 .info-item,
 .important-notice,
-.warning-notice {
+.warning-notice,
+.history-record-card {
   transition: all 0.3s ease;
 }
 
@@ -1443,7 +1781,8 @@ export default {
   box-shadow: 0 8px 25px rgba(52, 152, 219, 0.5);
 }
 
-.view-result-button:hover {
-  box-shadow: 0 6px 20px rgba(46, 204, 113, 0.4);
+.view-btn:hover {
+  background: #3498db;
+  color: white;
 }
 </style>

@@ -83,7 +83,8 @@ export function getExamList(params = {}) {
       title: params.title || '',
       status: params.status,
       page: params.page || 1,
-      size: params.size || 10
+      size: params.size || 10,
+      created_by_username: params.username || undefined
     }
   }).then(response => {
     return response.data

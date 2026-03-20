@@ -70,9 +70,9 @@
             <el-col :xs="24" :sm="12" :md="8" :lg="6">
               <div class="search-item">
                 <label class="search-label">创建者</label>
-                <el-input
+                <el-input :disabled="$store.state.User.duty != 2"
                   v-model="searchForm.createdBy"
-                  placeholder="请输入用户ID"
+                  placeholder="请输入用户姓名"
                   clearable
                   @clear="handleSearch"
                   @keyup.enter.native="handleSearch"
@@ -638,7 +638,7 @@ export default {
           page_size: this.pagination.pageSize,
           keyword: this.searchForm.keyword || undefined,
           difficulty: this.searchForm.difficulty || undefined,
-          created_by: this.searchForm.createdBy || undefined
+          created_by_username: this.searchForm.createdBy || undefined
         };
         
         // 过滤掉undefined参数

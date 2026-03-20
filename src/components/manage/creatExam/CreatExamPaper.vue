@@ -134,7 +134,7 @@
               <el-checkbox label="is_random_order">题目随机排序</el-checkbox>
               <el-checkbox label="is_answer_visible">允许查看答案</el-checkbox>
               <el-checkbox label="is_score_visible">允许查看分数</el-checkbox>
-              <el-checkbox label="allow_early_submit">允许提前交卷</el-checkbox>
+              <el-checkbox label="allow_multiple_attempts">允许多次答题</el-checkbox>
             </el-checkbox-group>
           </el-form-item>
         </div>
@@ -201,7 +201,7 @@ export default {
         end_time: '',
         status: 0,
         exam_mode: 1,
-        settings: ['is_random_order', 'is_answer_visible', 'is_score_visible', 'allow_early_submit'],
+        settings: ['is_random_order', 'is_answer_visible', 'is_score_visible', 'allow_multiple_attempts'],
       },
       examRules: {
         title: [
@@ -265,7 +265,7 @@ export default {
           if (exam.is_random_order) this.examForm.settings.push('is_random_order')
           if (exam.is_answer_visible) this.examForm.settings.push('is_answer_visible')
           if (exam.is_score_visible) this.examForm.settings.push('is_score_visible')
-          if (exam.allow_early_submit) this.examForm.settings.push('allow_early_submit')
+          if (exam.allow_multiple_attempts) this.examForm.settings.push('allow_multiple_attempts')
         } else {
           this.$message.error("数据加载失败！")
         }
@@ -285,7 +285,7 @@ export default {
       formData.is_random_order = this.examForm.settings.includes('is_random_order')
       formData.is_answer_visible = this.examForm.settings.includes('is_answer_visible')
       formData.is_score_visible = this.examForm.settings.includes('is_score_visible')
-      formData.allow_early_submit = this.examForm.settings.includes('allow_early_submit')
+      formData.allow_multiple_attempts = this.examForm.settings.includes('allow_multiple_attempts')
 
       // 添加用户信息
       if (this.currentUser && this.currentUser.username) {

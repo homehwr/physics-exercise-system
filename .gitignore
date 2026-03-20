@@ -1,6 +1,9 @@
 .DS_Store
 node_modules
 /dist
+/physicsExercise
+physicsExercise.zip
+/physicsExercise.zip
 
 
 # local env files

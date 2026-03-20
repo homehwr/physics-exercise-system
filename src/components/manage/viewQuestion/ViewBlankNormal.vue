@@ -47,16 +47,15 @@
             </el-form-item>
             
             <el-form-item label="创建者">
-              <el-select
-                v-model="filterForm.createdBy"
-                placeholder="全部创建者"
+              <el-input :disabled="$store.state.User.duty != 2"
+                v-model="filterForm.created_by_username"
+                placeholder="请输入用户名"
                 clearable
-                @change="handleSearch"
+                @keyup.enter.native="handleSearch"
+                @clear="handleSearch"
                 style="width: 150px"
               >
-                <el-option label="我创建的" :value="currentUserId"></el-option>
-                <el-option label="所有用户" :value="null"></el-option>
-              </el-select>
+              </el-input>
             </el-form-item>
             
             <el-form-item>
@@ -73,12 +72,12 @@
       <el-card shadow="never">
         <div slot="header" class="table-header">
           <span>填空题模板列表</span>
-          <span class="total-count">共 {{ filteredTemplates.length }} 条记录，显示 {{ paginatedTemplates.length }} 条</span>
+          <span class="total-count">共 {{ totalCount }} 条记录</span>
         </div>
         
         <el-table
           v-loading="loading"
-          :data="paginatedTemplates"
+          :data="templateList"
           stripe
           style="width: 100%"
           :default-sort="{ prop: 'created_at', order: 'descending' }"
@@ -99,7 +98,7 @@
             :sort-method="sortByContent"
           >
             <template slot-scope="scope">
-              <div class="content-preview" v-html="formatContent(scope.row.title)"></div>
+              <div class="content-preview" v-html="formatContent(scope.row.title || scope.row.content)"></div>
             </template>
           </el-table-column>
           
@@ -174,8 +173,15 @@
               <span v-if="scope.row.created_by === currentUserId" style="color: #409eff; font-weight: bold;">
                 我
               </span>
-              <span v-else-if="scope.row.created_by" class="created-by">
+              <span v-else-if="scope.row.created_by_username" class="created-by">
                 {{ scope.row.created_by_username }}
+                <el-tag v-if="scope.row.created_by_head_img" size="mini" type="info">
+                  <el-avatar
+                    :size="20"
+                    :src="scope.row.created_by_head_img"
+                    style="vertical-align: middle; margin-right: 5px;"
+                  ></el-avatar>
+                </el-tag>
               </span>
               <span v-else class="empty-text">未知</span>
             </template>
@@ -194,14 +200,6 @@
               >
                 查看
               </el-button>
-              <!-- <el-button
-                type="warning"
-                size="mini"
-                @click="editTemplate(scope.row)"
-                :disabled="scope.row.created_by !== currentUserId"
-              >
-                编辑
-              </el-button> -->
               <el-button
                 type="danger"
                 size="mini"
@@ -223,7 +221,7 @@
             :page-sizes="[10, 20, 30, 50]"
             :page-size="pagination.pageSize"
             layout="total, sizes, prev, pager, next, jumper"
-            :total="filteredTemplates.length"
+            :total="totalCount"
           >
           </el-pagination>
         </div>
@@ -253,8 +251,24 @@
               <el-col :span="12">
                 <div class="info-item">
                   <span class="info-label">创建者：</span>
-                  <span v-if="currentTemplate.created_by === currentUserId" class="info-value" style="color: #409eff; font-weight: bold;">我</span>
-                  <span v-else-if="currentTemplate.created_by_username" class="info-value">{{ currentTemplate.created_by_username }}</span>
+                  <span v-if="currentTemplate.created_by === currentUserId" class="info-value" style="color: #409eff; font-weight: bold;">
+                    我
+                    <el-avatar
+                      v-if="currentTemplate.created_by_head_img"
+                      :size="30"
+                      :src="currentTemplate.created_by_head_img"
+                      style="vertical-align: middle; margin-left: 10px;"
+                    ></el-avatar>
+                  </span>
+                  <span v-else-if="currentTemplate.created_by_username" class="info-value">
+                    {{ currentTemplate.created_by_username }}
+                    <el-avatar
+                      v-if="currentTemplate.created_by_head_img"
+                      :size="30"
+                      :src="currentTemplate.created_by_head_img"
+                      style="vertical-align: middle; margin-left: 10px;"
+                    ></el-avatar>
+                  </span>
                   <span v-else class="info-value">未知</span>
                 </div>
               </el-col>
@@ -405,14 +419,14 @@ export default {
       // 当前用户ID
       currentUserId: null,
       
-      // 原始模板数据（从后端获取的全部数据）
-      allTemplates: [],
+      // 模板列表（当前页数据）
+      templateList: [],
       
       // 筛选表单
       filterForm: {
         keyword: '',
         difficulty: null,
-        createdBy: null
+        created_by_username: ''
       },
       
       // 加载状态
@@ -424,6 +438,9 @@ export default {
         pageSize: 20
       },
       
+      // 总数
+      totalCount: 0,
+      
       // 详情弹窗
       detailDialogVisible: false,
       detailDialogTitle: '填空题模板详情',
@@ -432,40 +449,26 @@ export default {
     };
   },
   computed: {
-    // 根据筛选条件过滤模板
-    filteredTemplates() {
-      let templates = [...this.allTemplates];
+    // 计算请求参数
+    requestParams() {
+      const params = {
+        page: this.pagination.currentPage,
+        page_size: this.pagination.pageSize
+      };
       
-      // 关键词搜索
       if (this.filterForm.keyword) {
-        const keyword = this.filterForm.keyword.toLowerCase();
-        templates = templates.filter(item => {
-          return (
-            (item.content && item.content.toLowerCase().includes(keyword)) ||
-            (item.remark && item.remark.toLowerCase().includes(keyword)) ||
-            (item.title && item.title.toLowerCase().includes(keyword))
-          );
-        });
+        params.keyword = this.filterForm.keyword;
       }
       
-      // 难度筛选
-      if (this.filterForm.difficulty) {
-        templates = templates.filter(item => item.difficulty === this.filterForm.difficulty);
+      if (this.filterForm.difficulty !== null) {
+        params.difficulty = this.filterForm.difficulty;
       }
       
-      // 创建者筛选
-      if (this.filterForm.createdBy !== null) {
-        templates = templates.filter(item => item.created_by === this.filterForm.createdBy);
+      if (this.filterForm.created_by_username) {
+        params.created_by_username = this.filterForm.created_by_username;
       }
       
-      return templates;
-    },
-    
-    // 分页后的模板数据
-    paginatedTemplates() {
-      const start = (this.pagination.currentPage - 1) * this.pagination.pageSize;
-      const end = start + this.pagination.pageSize;
-      return this.filteredTemplates.slice(start, end);
+      return params;
     }
   },
   mounted() {
@@ -473,22 +476,35 @@ export default {
     this.loadTemplates();
   },
   methods: {
-    // 加载所有模板
+    // 加载模板
     async loadTemplates() {
       try {
         this.loading = true;
         
-        // 不传递任何参数，获取所有模板
-        const response = await this.$axios.get('/blank-normal/list');
-        console.log(response);
-        this.allTemplates = response.data || [];
+        const response = await this.$axios.get('/blank-normal/list', {
+          params: this.requestParams
+        });
         
-        // this.$message.success(`成功加载 ${this.allTemplates.length} 条模板数据`);
+        console.log('加载模板数据:', response.data);
+        
+        if (response.data && Array.isArray(response.data)) {
+          this.templateList = response.data;
+          // 由于后端返回的是当前页数据，totalCount 可能不在响应中
+          // 如果需要显示总条数，可能需要后端返回，这里暂时使用当前页条数
+          this.totalCount = response.data.length;
+          
+          this.$message.success(`成功加载 ${this.templateList.length} 条模板数据`);
+        } else {
+          this.templateList = [];
+          this.totalCount = 0;
+          this.$message.warning('没有找到模板数据');
+        }
         
       } catch (error) {
         console.error('加载模板列表失败:', error);
         this.$message.error('加载模板列表失败');
-        this.allTemplates = [];
+        this.templateList = [];
+        this.totalCount = 0;
       } finally {
         this.loading = false;
       }
@@ -497,6 +513,7 @@ export default {
     // 搜索
     handleSearch() {
       this.pagination.currentPage = 1; // 搜索时重置到第一页
+      this.loadTemplates();
     },
     
     // 重置筛选条件
@@ -504,20 +521,23 @@ export default {
       this.filterForm = {
         keyword: '',
         difficulty: null,
-        createdBy: null
+        created_by_username: ''
       };
       this.pagination.currentPage = 1;
+      this.loadTemplates();
     },
     
     // 分页大小改变
     handleSizeChange(pageSize) {
       this.pagination.pageSize = pageSize;
       this.pagination.currentPage = 1; // 改变每页数量时回到第一页
+      this.loadTemplates();
     },
     
     // 当前页改变
     handleCurrentChange(currentPage) {
       this.pagination.currentPage = currentPage;
+      this.loadTemplates();
     },
     
     // 格式化日期
@@ -626,14 +646,9 @@ export default {
     async showTemplateDetail(template) {
       this.detailLoading = true;
       try {
-        this.currentTemplate = { ...template };
-        
-        // 如果模板没有包含完整的详情，可以重新请求详情接口
-        if (!template.content) {
-          const response = await this.$axios.get(`/blank-normal/detail/${template.id}`);
-          this.currentTemplate = response.data;
-          console.log(this.currentTemplate);
-        }
+        // 从后端获取完整详情
+        const response = await this.$axios.get(`/blank-normal/detail/${template.id}`);
+        this.currentTemplate = response.data;
         
         this.detailDialogTitle = `填空题模板详情 (ID: ${this.currentTemplate.id})`;
         this.detailDialogVisible = true;
@@ -652,11 +667,6 @@ export default {
     
     // 编辑模板
     editTemplate(template) {
-      // if (template.created_by !== this.currentUserId) {
-      //   this.$message.warning('您只能编辑自己创建的模板');
-      //   return;
-      // }
-      
       this.$router.push({
         path: '/manage/edit-blank-normal',
         query: { id: template.id }
@@ -676,20 +686,15 @@ export default {
         cancelButtonText: '取消'
       }).then(async () => {
         try {
-          const uid = this.currentUserId;
           const response = await this.$axios.delete(
-            `/blank-normal/delete/${template.id}`,
-            { params: { uid } }
+            `/blank-normal/delete/${template.id}`
           );
           
           if (response.data && response.data.success) {
             this.$message.success('删除成功');
             
-            // 从本地数据中移除已删除的模板
-            const index = this.allTemplates.findIndex(item => item.id === template.id);
-            if (index !== -1) {
-              this.allTemplates.splice(index, 1);
-            }
+            // 重新加载数据
+            this.loadTemplates();
             
             // 如果正在查看详情，关闭详情弹窗
             if (this.detailDialogVisible && this.currentTemplate.id === template.id) {

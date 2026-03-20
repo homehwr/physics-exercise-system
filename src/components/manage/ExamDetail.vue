@@ -274,6 +274,14 @@
                   >
                     {{ scope.row.status_display }}
                   </el-tag>
+                  <el-tag
+                    v-if="scope.row.is_auto_submitted"
+                    size="mini"
+                    type="warning"
+                    style="margin-left: 4px;"
+                  >
+                    超时
+                  </el-tag>
                 </template>
               </el-table-column>
               
@@ -771,9 +779,9 @@
 
     <!-- 查看学生答题详情对话框 -->
     <el-dialog
-      title="学生答题详情"
+      :title="studentAnswerDialog.title"
       :visible.sync="studentAnswerDialog.visible"
-      width="80%"
+      width="90%"
       top="5vh"
       class="student-answer-dialog"
     >
@@ -781,19 +789,80 @@
         <el-skeleton :rows="5" animated />
       </div>
       <div v-else-if="studentAnswerDialog.data" class="student-answer-detail">
-        <!-- 学生基本信息 -->
+        <!-- 学生头部信息和操作 -->
         <div class="student-header">
           <div class="student-info">
             <h3>{{ studentAnswerDialog.data.student_info?.student_name || studentAnswerDialog.data.student_name }}</h3>
             <div class="student-details">
               <span>学号：{{ studentAnswerDialog.data.student_info?.student_account || studentAnswerDialog.data.student_account }}</span>
               <span>班级：{{ studentAnswerDialog.data.student_info?.class || studentAnswerDialog.data.class || '未设置' }}</span>
-              <span>总分：{{ studentAnswerDialog.data.total_score || 0 }}</span>
-              <span>得分率：{{ studentAnswerDialog.data.statistics?.score_rate || 0 }}%</span>
+              <span>总分：<strong :class="getTotalScoreClass(studentAnswerDialog.data)">{{ studentAnswerDialog.data.total_score }}</strong> / {{ studentAnswerDialog.data.exam_total_score }}</span>
+              <span>得分率：{{ studentAnswerDialog.data.score_percentage || studentAnswerDialog.data.statistics?.score_rate || 0 }}%</span>
+            </div>
+            <div class="student-status">
+              <el-tag
+                :type="getStatusTagType(studentAnswerDialog.data.status)"
+                size="small"
+              >
+                {{ studentAnswerDialog.data.status_display }}
+              </el-tag>
+              <el-tag
+                v-if="studentAnswerDialog.data.is_auto_submitted"
+                type="warning"
+                size="small"
+                style="margin-left: 8px;"
+              >
+                超时自动提交
+              </el-tag>
+              <el-tag
+                v-if="studentAnswerDialog.data.is_score_modified"
+                type="info"
+                size="small"
+                style="margin-left: 8px;"
+              >
+                分数已修改
+              </el-tag>
+            </div>
+          </div>
+          
+          <!-- 老师操作区域 -->
+          <div v-if="studentAnswerDialog.data.can_modify_score || studentAnswerDialog.data.can_confirm_grading" 
+               class="teacher-actions">
+            <div class="action-buttons">
+              <el-button
+                v-if="studentAnswerDialog.data.can_modify_score"
+                type="primary"
+                size="small"
+                @click="openBatchScoreDialog"
+                :disabled="studentAnswerDialog.scoreModified"
+              >
+                <i class="el-icon-edit"></i>
+                批量修改分数
+              </el-button>
+              <el-button
+                v-if="studentAnswerDialog.data.can_confirm_grading"
+                type="success"
+                size="small"
+                @click="confirmGrading"
+                :disabled="studentAnswerDialog.isConfirming"
+              >
+                <i class="el-icon-check"></i>
+                确认批改
+              </el-button>
+            </div>
+            
+            <div v-if="studentAnswerDialog.data.original_total_score !== undefined" 
+                 class="score-compare">
+              <span>原始总分：{{ studentAnswerDialog.data.original_total_score }}</span>
+              <span>当前总分：{{ studentAnswerDialog.data.total_score }}</span>
+              <span v-if="studentAnswerDialog.data.total_score !== studentAnswerDialog.data.original_total_score" 
+                    class="score-diff">
+                差值：{{ (studentAnswerDialog.data.total_score - studentAnswerDialog.data.original_total_score).toFixed(2) }}
+              </span>
             </div>
           </div>
         </div>
-
+        
         <!-- 答题详情 -->
         <div class="answer-questions">
           <h3>答题详情</h3>
@@ -806,9 +875,58 @@
               <div class="question-header">
                 <span class="question-order">第{{ question.order }}题</span>
                 <span class="question-score">分值：{{ question.score }}</span>
-                <span class="student-score" :class="getScoreClass(question)">
-                  得分：{{ question.student_score || 0 }}
-                </span>
+                
+                <!-- 分数显示和编辑 -->
+                <div class="student-score-section">
+                  <span class="score-label">得分：</span>
+                  <span v-if="!question.editing" 
+                        class="student-score-display"
+                        :class="getScoreClass(question)"
+                        @dblclick="startEditScore(question, index)">
+                    {{ question.student_score || 0 }}
+                    <i v-if="question.is_score_modified" 
+                       class="el-icon-edit" 
+                       style="margin-left: 4px; font-size: 12px;"
+                       :title="`修改理由：${question.score_modified_reason || '无'}`"></i>
+                  </span>
+                  
+                  <!-- 分数编辑输入框 -->
+                  <div v-else class="score-edit-section">
+                    <el-input-number
+                      v-model="question.editingScore"
+                      :min="0"
+                      :max="question.score"
+                      :step="0.5"
+                      size="mini"
+                      style="width: 100px;"
+                      @change="validateScore(question, index)"
+                    ></el-input-number>
+                    <el-button
+                      type="success"
+                      size="mini"
+                      icon="el-icon-check"
+                      style="margin-left: 8px;"
+                      @click="saveScore(question, index)"
+                    ></el-button>
+                    <el-button
+                      type="info"
+                      size="mini"
+                      icon="el-icon-close"
+                      @click="cancelEditScore(question, index)"
+                    ></el-button>
+                  </div>
+                  
+                  <!-- 修改原因（如果分数被修改过） -->
+                  <div v-if="question.is_score_modified && question.score_modified_reason" 
+                       class="score-modify-reason">
+                    <i class="el-icon-chat-dot-round"></i>
+                    <span>{{ question.score_modified_reason }}</span>
+                    <span v-if="question.score_modified_by_name" class="modifier">
+                      （{{ question.score_modified_by_name }} 修改于 {{ formatTime(question.score_modified_at) }}）
+                    </span>
+                  </div>
+                </div>
+                
                 <el-tag
                   size="small"
                   :type="question.is_correct ? 'success' : 'danger'"
@@ -887,6 +1005,106 @@
       </div>
       <span slot="footer" class="dialog-footer">
         <el-button @click="studentAnswerDialog.visible = false">关闭</el-button>
+        <el-button
+          v-if="studentAnswerDialog.data && studentAnswerDialog.data.can_confirm_grading"
+          type="success"
+          @click="confirmGrading"
+          :loading="studentAnswerDialog.isConfirming"
+        >
+          <i class="el-icon-check"></i>
+          确认批改
+        </el-button>
+      </span>
+    </el-dialog>
+
+    <!-- 批量修改分数对话框 -->
+    <el-dialog
+      title="批量修改分数"
+      :visible.sync="batchScoreDialog.visible"
+      width="600px"
+      @close="closeBatchScoreDialog"
+    >
+      <div v-if="batchScoreDialog.loading" class="dialog-loading">
+        <el-skeleton :rows="3" animated />
+      </div>
+      <div v-else>
+        <div class="batch-score-info">
+          <p>当前总分：{{ studentAnswerDialog.data?.total_score || 0 }} / {{ studentAnswerDialog.data?.exam_total_score || 0 }}</p>
+          <p>修改后总分：<strong>{{ batchScoreDialog.newTotalScore }}</strong></p>
+        </div>
+        
+        <el-table
+          :data="batchScoreDialog.scoreUpdates"
+          style="width: 100%; margin: 20px 0;"
+          max-height="300"
+        >
+          <el-table-column prop="order" label="题号" width="80">
+            <template slot-scope="scope">
+              第{{ scope.row.order }}题
+            </template>
+          </el-table-column>
+          <el-table-column prop="content" label="题目" min-width="150">
+            <template slot-scope="scope">
+              <div class="question-preview">{{ scope.row.content | truncate(30) }}</div>
+            </template>
+          </el-table-column>
+          <el-table-column prop="score" label="分值" width="80" />
+          <el-table-column label="原始得分" width="100">
+            <template slot-scope="scope">
+              {{ scope.row.original_score }}
+            </template>
+          </el-table-column>
+          <el-table-column label="修改为" width="150">
+            <template slot-scope="scope">
+              <el-input-number
+                v-model="scope.row.new_score"
+                :min="0"
+                :max="scope.row.score"
+                :step="0.5"
+                size="small"
+                style="width: 100px;"
+                @change="updateTotalScore"
+              ></el-input-number>
+            </template>
+          </el-table-column>
+          <el-table-column label="修改原因" width="150">
+            <template slot-scope="scope">
+              <el-input
+                v-model="scope.row.reason"
+                size="small"
+                placeholder="选填"
+                @input="scope.row.hasReason = !!scope.row.reason"
+              ></el-input>
+            </template>
+          </el-table-column>
+        </el-table>
+        
+        <div class="batch-score-actions">
+          <el-button
+            type="info"
+            size="small"
+            @click="resetAllScores"
+          >
+            重置所有分数
+          </el-button>
+          <el-button
+            type="primary"
+            size="small"
+            @click="applyScoreChanges"
+          >
+            应用所有修改
+          </el-button>
+        </div>
+      </div>
+      <span slot="footer" class="dialog-footer">
+        <el-button @click="batchScoreDialog.visible = false">取消</el-button>
+        <el-button
+          type="primary"
+          @click="submitBatchScoreUpdate"
+          :loading="batchScoreDialog.submitting"
+        >
+          提交修改
+        </el-button>
       </span>
     </el-dialog>
 
@@ -992,6 +1210,13 @@ import 'katex/dist/katex.min.css';
 
 export default {
   name: 'ExamAnalysis',
+  filters: {
+    truncate(value, length) {
+      if (!value) return '';
+      if (value.length <= length) return value;
+      return value.substring(0, length) + '...';
+    }
+  },
   data() {
     return {
       examId: null,
@@ -1057,7 +1282,19 @@ export default {
       studentAnswerDialog: {
         visible: false,
         loading: false,
-        data: null
+        data: null,
+        title: '学生答题详情',
+        isConfirming: false,
+        scoreModified: false
+      },
+      
+      // 批量修改分数对话框
+      batchScoreDialog: {
+        visible: false,
+        loading: false,
+        submitting: false,
+        scoreUpdates: [],
+        newTotalScore: 0
       },
       
       questionDetailDialog: {
@@ -1069,6 +1306,20 @@ export default {
       // 导出状态
       exporting: false
     };
+  },
+  
+  computed: {
+    // 计算总分类
+    getTotalScoreClass() {
+      return (data) => {
+        if (!data) return '';
+        const percentage = (data.total_score / data.exam_total_score) * 100;
+        if (percentage >= 85) return 'total-score-excellent';
+        if (percentage >= 70) return 'total-score-good';
+        if (percentage >= 60) return 'total-score-medium';
+        return 'total-score-poor';
+      };
+    }
   },
   
   created() {
@@ -1535,6 +1786,9 @@ export default {
     async viewStudentAnswers(student) {
       this.studentAnswerDialog.visible = true;
       this.studentAnswerDialog.loading = true;
+      this.studentAnswerDialog.title = `${student.student_name}的答题详情`;
+      this.studentAnswerDialog.data = null;
+      this.studentAnswerDialog.scoreModified = false;
       
       try {
         // 调用学生端接口获取答题详情
@@ -1548,7 +1802,16 @@ export default {
         const response = await this.$axios.get(`/student-exam/exam-result/${examRecordId}`);
         
         if (response.data && response.data.success) {
-          this.studentAnswerDialog.data = response.data.data;
+          const data = response.data.data;
+          // 为每个题目添加编辑状态
+          if (data.question_results) {
+            data.question_results.forEach(question => {
+              question.editing = false;
+              question.editingScore = question.student_score;
+              question.original_score = question.original_score || question.student_score;
+            });
+          }
+          this.studentAnswerDialog.data = data;
         } else {
           this.$message.error(response.data?.message || '获取学生答题详情失败');
         }
@@ -1558,6 +1821,414 @@ export default {
       } finally {
         this.studentAnswerDialog.loading = false;
       }
+    },
+    
+    // 开始编辑分数
+    startEditScore(question, index) {
+      if (!this.studentAnswerDialog.data.can_modify_score) {
+        this.$message.warning('您没有权限修改分数');
+        return;
+      }
+      
+      // 设置编辑状态
+      this.$set(this.studentAnswerDialog.data.question_results[index], 'editing', true);
+      this.$set(this.studentAnswerDialog.data.question_results[index], 'editingScore', question.student_score);
+    },
+    
+    // 验证分数
+    validateScore(question, index) {
+      if (question.editingScore < 0) {
+        question.editingScore = 0;
+      } else if (question.editingScore > question.score) {
+        question.editingScore = question.score;
+      }
+    },
+    
+    // 保存单个题目分数
+    async saveScore(question, index) {
+      if (question.editingScore === undefined || question.editingScore === null) {
+        this.$message.warning('请输入分数');
+        return;
+      }
+      
+      // 验证分数范围
+      if (question.editingScore < 0 || question.editingScore > question.score) {
+        this.$message.warning(`分数必须在0-${question.score}之间`);
+        return;
+      }
+      
+      try {
+        const updateData = {
+          exam_record_id: this.studentAnswerDialog.data.exam_record_id,
+          score_updates: [{
+            exam_answer_id: question.exam_answer_id,
+            new_score: question.editingScore,
+            reason: '单题修改'
+          }]
+        };
+        
+        const response = await this.$axios.post('/teacher-dashboard/update-question-score', updateData);
+        
+        if (response.data && response.data.success) {
+          this.$message.success('分数修改成功');
+          
+          // 更新本地数据
+          this.$set(this.studentAnswerDialog.data.question_results[index], 'student_score', parseFloat(question.editingScore));
+          this.$set(this.studentAnswerDialog.data.question_results[index], 'editing', false);
+          this.$set(this.studentAnswerDialog.data.question_results[index], 'is_score_modified', true);
+          this.$set(this.studentAnswerDialog.data.question_results[index], 'score_modified_reason', '单题修改');
+          this.$set(this.studentAnswerDialog.data.question_results[index], 'score_modified_by_name', this.$store.state.User.username);
+          this.$set(this.studentAnswerDialog.data.question_results[index], 'score_modified_at', new Date().toISOString());
+          
+          // 重新计算正确状态
+          const isCorrect = Math.abs(question.editingScore - question.score) < 0.01;
+          this.$set(this.studentAnswerDialog.data.question_results[index], 'is_correct', isCorrect);
+          
+          // 使用后端返回的新总分
+          if (response.data.data && response.data.data.total_score !== undefined) {
+            this.studentAnswerDialog.data.total_score = parseFloat(response.data.data.total_score);
+            
+            // 重新计算得分率
+            if (this.studentAnswerDialog.data.exam_total_score > 0) {
+              this.studentAnswerDialog.data.score_percentage = Math.round(
+                (this.studentAnswerDialog.data.total_score / this.studentAnswerDialog.data.exam_total_score) * 100
+              );
+            }
+          } else {
+            // 如果没有返回总分，则重新计算
+            await this.recalculateExamStats();
+          }
+          
+          this.studentAnswerDialog.scoreModified = true;
+          
+          // 重新计算统计信息
+          await this.updateStatistics();
+          
+        } else {
+          this.$message.error(response.data?.message || '分数修改失败');
+        }
+      } catch (error) {
+        console.error('修改分数失败:', error);
+        this.$message.error('修改分数失败');
+      }
+    },
+    
+    // 重新计算考试统计信息
+    async recalculateExamStats() {
+      if (!this.studentAnswerDialog.data || !this.studentAnswerDialog.data.question_results) {
+        return;
+      }
+      
+      // 重新计算总分
+      let newTotalScore = 0;
+      let correctCount = 0;
+      
+      this.studentAnswerDialog.data.question_results.forEach(q => {
+        const score = parseFloat(q.student_score) || 0;
+        newTotalScore += score;
+        
+        // 重新计算正确题目数
+        if (Math.abs(score - q.score) < 0.01) {
+          correctCount++;
+        }
+      });
+      
+      // 更新总分
+      this.studentAnswerDialog.data.total_score = parseFloat(newTotalScore.toFixed(2));
+      
+      // 更新得分率
+      if (this.studentAnswerDialog.data.exam_total_score > 0) {
+        this.studentAnswerDialog.data.score_percentage = parseFloat(
+          (this.studentAnswerDialog.data.total_score / this.studentAnswerDialog.data.exam_total_score * 100).toFixed(2)
+        );
+      }
+      
+      // 更新统计信息
+      if (this.studentAnswerDialog.data.statistics) {
+        this.studentAnswerDialog.data.statistics.total_student_score = this.studentAnswerDialog.data.total_score;
+        this.studentAnswerDialog.data.statistics.correct_count = correctCount;
+        this.studentAnswerDialog.data.statistics.incorrect_count = this.studentAnswerDialog.data.question_results.length - correctCount;
+        
+        // 重新计算正确率
+        if (this.studentAnswerDialog.data.question_results.length > 0) {
+          this.studentAnswerDialog.data.statistics.correct_rate = parseFloat(
+            (correctCount / this.studentAnswerDialog.data.question_results.length * 100).toFixed(2)
+          );
+        }
+        
+        // 重新计算得分率
+        if (this.studentAnswerDialog.data.exam_total_score > 0) {
+          this.studentAnswerDialog.data.statistics.score_rate = parseFloat(
+            (this.studentAnswerDialog.data.total_score / this.studentAnswerDialog.data.exam_total_score * 100).toFixed(2)
+          );
+        }
+      }
+    },
+    
+    // 更新统计信息
+    async updateStatistics() {
+      if (!this.studentAnswerDialog.data || !this.studentAnswerDialog.data.question_results) {
+        return;
+      }
+      
+      const totalQuestions = this.studentAnswerDialog.data.question_results.length;
+      let correctCount = 0;
+      let partiallyCorrectCount = 0;
+      let totalStudentScore = 0;
+      
+      this.studentAnswerDialog.data.question_results.forEach(question => {
+        const score = parseFloat(question.student_score) || 0;
+        totalStudentScore += score;
+        
+        if (Math.abs(score - question.score) < 0.01) {
+          correctCount++;
+        } else if (score > 0) {
+          partiallyCorrectCount++;
+        }
+      });
+      
+      // 更新统计信息
+      this.studentAnswerDialog.data.statistics = {
+        ...this.studentAnswerDialog.data.statistics,
+        total_questions: totalQuestions,
+        correct_count: correctCount,
+        partially_correct_count: partiallyCorrectCount,
+        incorrect_count: totalQuestions - correctCount - partiallyCorrectCount,
+        total_student_score: parseFloat(totalStudentScore.toFixed(2)),
+        correct_rate: totalQuestions > 0 ? parseFloat((correctCount / totalQuestions * 100).toFixed(2)) : 0,
+        score_rate: this.studentAnswerDialog.data.exam_total_score > 0 ? 
+          parseFloat((totalStudentScore / this.studentAnswerDialog.data.exam_total_score * 100).toFixed(2)) : 0
+      };
+    },
+    
+    // 批量修改分数提交后的回调
+    async onBatchScoreUpdateSuccess(response) {
+      if (response.data && response.data.success) {
+        this.$message.success(`成功修改${response.data.data.modified_count}道题的分数`);
+        
+        // 关闭对话框
+        this.batchScoreDialog.visible = false;
+        
+        // 使用后端返回的新总分
+        if (response.data.data.total_score !== undefined) {
+          this.studentAnswerDialog.data.total_score = parseFloat(response.data.data.total_score);
+          
+          // 重新计算得分率
+          if (this.studentAnswerDialog.data.exam_total_score > 0) {
+            this.studentAnswerDialog.data.score_percentage = Math.round(
+              (this.studentAnswerDialog.data.total_score / this.studentAnswerDialog.data.exam_total_score) * 100
+            );
+          }
+        }
+        
+        // 如果有返回修改的题目信息，更新对应题目的分数
+        if (response.data.data.answers_updated) {
+          response.data.data.answers_updated.forEach(updatedAnswer => {
+            const questionIndex = this.studentAnswerDialog.data.question_results.findIndex(
+              q => q.exam_answer_id === updatedAnswer.exam_answer_id
+            );
+            
+            if (questionIndex !== -1) {
+              this.$set(this.studentAnswerDialog.data.question_results[questionIndex], 'student_score', updatedAnswer.new_score);
+              this.$set(this.studentAnswerDialog.data.question_results[questionIndex], 'is_correct', updatedAnswer.is_correct);
+              this.$set(this.studentAnswerDialog.data.question_results[questionIndex], 'is_score_modified', true);
+              this.$set(this.studentAnswerDialog.data.question_results[questionIndex], 'score_modified_reason', '批量修改');
+              this.$set(this.studentAnswerDialog.data.question_results[questionIndex], 'score_modified_by_name', this.$store.state.User.username);
+              this.$set(this.studentAnswerDialog.data.question_results[questionIndex], 'score_modified_at', new Date().toISOString());
+            }
+          });
+        } else {
+          // 如果没有返回详情，重新加载整个考试结果
+          await this.reloadStudentAnswers();
+        }
+        
+        this.studentAnswerDialog.scoreModified = true;
+        
+        // 重新计算统计信息
+        await this.updateStatistics();
+        
+      } else {
+        this.$message.error(response.data?.message || '批量修改分数失败');
+      }
+    },
+    
+    // 重新加载学生答题详情
+    async reloadStudentAnswers() {
+      try {
+        const examRecordId = this.studentAnswerDialog.data.exam_record_id;
+        const response = await this.$axios.get(`/student-exam/exam-result/${examRecordId}`);
+        
+        if (response.data && response.data.success) {
+          const data = response.data.data;
+          // 为每个题目添加编辑状态
+          if (data.question_results) {
+            data.question_results.forEach(question => {
+              question.editing = false;
+              question.editingScore = question.student_score;
+            });
+          }
+          this.studentAnswerDialog.data = data;
+        }
+      } catch (error) {
+        console.error('重新加载答题详情失败:', error);
+        this.$message.error('重新加载答题详情失败');
+      }
+    },
+    
+    // 取消编辑
+    cancelEditScore(question, index) {
+      this.$set(this.studentAnswerDialog.data.question_results[index], 'editing', false);
+    },
+    
+    // 打开批量修改分数对话框
+    openBatchScoreDialog() {
+      if (!this.studentAnswerDialog.data || !this.studentAnswerDialog.data.question_results) {
+        this.$message.warning('没有答题数据');
+        return;
+      }
+      
+      this.batchScoreDialog.visible = true;
+      this.batchScoreDialog.loading = false;
+      
+      // 初始化批量修改数据
+      this.batchScoreDialog.scoreUpdates = this.studentAnswerDialog.data.question_results.map(question => ({
+        exam_answer_id: question.exam_answer_id,
+        order: question.order,
+        content: question.content,
+        score: question.score,
+        original_score: question.original_score || question.student_score,
+        new_score: question.student_score,
+        reason: question.score_modified_reason || '',
+        hasReason: !!question.score_modified_reason
+      }));
+      
+      this.updateTotalScore();
+    },
+    
+    // 更新总分
+    updateTotalScore() {
+        this.batchScoreDialog.newTotalScore = this.batchScoreDialog.scoreUpdates.reduce((sum, item) => {
+            return sum + (parseFloat(item.new_score) || 0);
+        }, 0).toFixed(2);
+    },
+    
+    // 重置所有分数
+    resetAllScores() {
+      this.$confirm('确定重置所有分数为原始分数吗？', '提示', {
+        type: 'warning'
+      }).then(() => {
+        this.batchScoreDialog.scoreUpdates.forEach(item => {
+          item.new_score = item.original_score;
+          item.reason = '';
+          item.hasReason = false;
+        });
+        this.updateTotalScore();
+        this.$message.success('已重置所有分数');
+      }).catch(() => {});
+    },
+    
+    // 应用所有修改
+    applyScoreChanges() {
+      this.batchScoreDialog.scoreUpdates.forEach(item => {
+        if (item.new_score !== item.original_score && !item.hasReason) {
+          item.reason = '批量修改';
+          item.hasReason = true;
+        }
+      });
+      this.updateTotalScore();
+      this.$message.success('已应用所有修改');
+    },
+    
+    // 提交批量修改
+    async submitBatchScoreUpdate() {
+      try {
+        this.batchScoreDialog.submitting = true;
+        
+        // 只提交有变化的分数
+        const scoreUpdates = this.batchScoreDialog.scoreUpdates
+          .filter(item => Math.abs(parseFloat(item.new_score) - parseFloat(item.original_score)) > 0.01)
+          .map(item => ({
+            exam_answer_id: item.exam_answer_id,
+            new_score: parseFloat(item.new_score),
+            reason: item.reason || '批量修改'
+          }));
+        
+        if (scoreUpdates.length === 0) {
+          this.$message.warning('没有分数修改，无需提交');
+          this.batchScoreDialog.submitting = false;
+          return;
+        }
+        
+        const updateData = {
+          exam_record_id: this.studentAnswerDialog.data.exam_record_id,
+          score_updates: scoreUpdates
+        };
+        
+        const response = await this.$axios.post('/teacher-dashboard/update-question-score', updateData);
+        
+        // 使用统一的成功处理函数
+        await this.onBatchScoreUpdateSuccess(response);
+        
+      } catch (error) {
+        console.error('批量修改分数失败:', error);
+        this.$message.error('批量修改分数失败');
+      } finally {
+        this.batchScoreDialog.submitting = false;
+      }
+    },
+    
+    // 关闭批量修改对话框
+    closeBatchScoreDialog() {
+      this.batchScoreDialog.visible = false;
+      this.batchScoreDialog.scoreUpdates = [];
+      this.batchScoreDialog.newTotalScore = 0;
+    },
+    
+    // 确认批改
+    async confirmGrading() {
+      if (!this.studentAnswerDialog.data || !this.studentAnswerDialog.data.exam_record_id) {
+        this.$message.warning('没有考试记录ID');
+        return;
+      }
+      
+      this.$confirm('确认批改后，考试状态将变为"已批改"，学生将能看到最终成绩。确定要确认批改吗？', '确认批改', {
+        type: 'warning',
+        confirmButtonText: '确认批改',
+        cancelButtonText: '取消'
+      }).then(async () => {
+        this.studentAnswerDialog.isConfirming = true;
+        
+        try {
+          const requestData = {
+            exam_record_id: this.studentAnswerDialog.data.exam_record_id
+          };
+          
+          const response = await this.$axios.post('/teacher-dashboard/confirm-grading', requestData);
+          
+          if (response.data && response.data.success) {
+            this.$message.success('确认批改成功');
+            
+            // 更新本地状态
+            this.studentAnswerDialog.data.status = response.data.data.status;
+            this.studentAnswerDialog.data.status_display = response.data.data.status_display;
+            
+            // 关闭对话框
+            this.studentAnswerDialog.visible = false;
+            
+            // 刷新学生成绩列表
+            await this.loadStudentScores();
+          } else {
+            this.$message.error(response.data?.message || '确认批改失败');
+          }
+        } catch (error) {
+          console.error('确认批改失败:', error);
+          this.$message.error('确认批改失败');
+        } finally {
+          this.studentAnswerDialog.isConfirming = false;
+        }
+      }).catch(() => {
+        // 用户取消
+      });
     },
     
     // 查看题目详情
@@ -1864,7 +2535,9 @@ export default {
       const typeMap = {
         0: 'info',     // 草稿
         1: 'success',  // 已发布
-        2: 'warning'   // 已结束
+        2: 'warning',  // 已结束
+        3: 'success',  // 已批改
+        4: 'warning'   // 超时交卷
       };
       return typeMap[status] || 'info';
     },
@@ -1948,6 +2621,176 @@ export default {
   }
 };
 </script>
+
+<style scoped>
+/* 新增样式 */
+.total-score-excellent {
+  color: #67C23A;
+  font-weight: bold;
+}
+
+.total-score-good {
+  color: #409EFF;
+  font-weight: bold;
+}
+
+.total-score-medium {
+  color: #E6A23C;
+  font-weight: bold;
+}
+
+.total-score-poor {
+  color: #F56C6C;
+  font-weight: bold;
+}
+
+.student-status {
+  display: flex;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.teacher-actions {
+  margin-top: 15px;
+  padding-top: 15px;
+  border-top: 1px solid #ebeef5;
+}
+
+.action-buttons {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.score-compare {
+  display: flex;
+  gap: 15px;
+  font-size: 13px;
+  color: #606266;
+}
+
+.score-diff {
+  color: #409EFF;
+  font-weight: bold;
+}
+
+.student-score-section {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.score-label {
+  color: #606266;
+  font-size: 14px;
+}
+
+.student-score-display {
+  padding: 4px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  min-width: 40px;
+  text-align: center;
+  border: 1px solid transparent;
+}
+
+.student-score-display:hover {
+  background-color: #f5f7fa;
+  border-color: #dcdfe6;
+}
+
+.score-edit-section {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.score-modify-reason {
+  font-size: 12px;
+  color: #909399;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  padding: 4px 8px;
+  background-color: #f8f9fa;
+  border-radius: 4px;
+  border-left: 3px solid #409EFF;
+}
+
+.modifier {
+  font-style: italic;
+  color: #909399;
+}
+
+/* 批量修改分数对话框样式 */
+.batch-score-info {
+  padding: 10px 15px;
+  background-color: #f8f9fa;
+  border-radius: 4px;
+  margin-bottom: 15px;
+  border-left: 4px solid #409EFF;
+}
+
+.batch-score-info p {
+  margin: 5px 0;
+  color: #606266;
+}
+
+.batch-score-info strong {
+  color: #303133;
+  font-size: 18px;
+}
+
+.question-preview {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 150px;
+}
+
+.batch-score-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 15px;
+  padding-top: 15px;
+  border-top: 1px solid #ebeef5;
+}
+
+/* 响应式调整 */
+@media (max-width: 768px) {
+  .teacher-actions {
+    flex-direction: column;
+  }
+  
+  .action-buttons {
+    flex-wrap: wrap;
+  }
+  
+  .score-compare {
+    flex-direction: column;
+    gap: 5px;
+  }
+  
+  .student-score-section {
+    flex-wrap: wrap;
+  }
+}
+</style>
+
+<!-- 添加现有的CSS样式 -->
+<style scoped>
+/* 原有的样式保持不变，这里只展示新增的部分 */
+/* 由于原有CSS很长，我们只添加必要的样式 */
+.exam-analysis-container {
+  padding: 20px;
+  background-color: #f5f7fa;
+  min-height: 100vh;
+}
+
+/* ... 其他现有样式 ... */
+</style>
 
 <style scoped>
 .exam-analysis-container {

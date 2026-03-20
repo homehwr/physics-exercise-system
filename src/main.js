@@ -21,8 +21,8 @@ import { setAxiosInstance3 } from '@/api/teacher_dashboard';
 
 const testUrl = 'http://localhost:8000';
 
-const web = 'http://42.194.183.221:90/api';
-// const web = 'https://gnnuhwr.cloud/api';
+// const web = 'http://42.194.183.221:90/api';
+const web = 'https://gnnuhwr.cloud/api';
 
 // const trueUrl = testUrl;
 const trueUrl = web;

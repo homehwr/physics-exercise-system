@@ -126,7 +126,12 @@
               </div>
             </template>
           </el-table-column>
-          
+          <el-table-column prop="level" label="创建者" width="100" align="center">
+            <template slot-scope="{ row }">
+              {{ row.created_by_name }}
+            </template>
+          </el-table-column>
+
           <el-table-column prop="level" label="层级" width="100" align="center">
             <template slot-scope="{ row }">
               <el-tag 

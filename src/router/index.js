@@ -152,6 +152,14 @@ const routes = [
     name: 'exam-result-detail',
     component: () => import(/* webpackChunkName: "student" */ '../views/student/ExamResultDetail.vue') 
   },
+  {
+    path: '/optics',
+    name: 'RefractionExperiment',
+    component: () => import('../components/hwr/RefractionExperiment.vue'),
+    meta: {
+      title: '光的折射定律探究实验'
+    }
+  }
 ];
 
 const router = new VueRouter({

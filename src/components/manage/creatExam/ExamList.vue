@@ -25,6 +25,16 @@
             <el-option label="已结束" :value="2"></el-option>
           </el-select>
         </el-form-item>
+        <el-form-item label="创建者">
+          <el-input
+            v-model="searchForm.username"
+            placeholder="请输入姓名"
+            clearable
+            @clear="handleSearch"
+            @keyup.enter.native="handleSearch"
+            style="width: 150px"
+          />
+        </el-form-item>
         <el-form-item>
           <el-button type="primary" @click="handleSearch" icon="el-icon-search">搜索</el-button>
           <el-button @click="handleReset" icon="el-icon-refresh">重置</el-button>
@@ -380,7 +390,8 @@ export default {
       loading: false,
       searchForm: {
         title: '',
-        status: null
+        status: null,
+        username: null
       },
       examList: [],
       pagination: {
