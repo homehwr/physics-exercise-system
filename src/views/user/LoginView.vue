@@ -220,10 +220,17 @@ export default {
             if (redirectPath) {
               try {
                 redirectPath = decodeURIComponent(redirectPath);
+                console.log(redirectPath);
+                if (redirectPath === '/' && data.duty == 1){
+                  this.showRedirectLoading();
+                  router.replace('/manage');
+                  return;
+                }
               } catch (e) {
                 console.error('路径解码失败:', e);
               }
             }
+
             
             // 如果没获取到跳转路径，根据用户权限跳转到不同页面
             if (!redirectPath) {
