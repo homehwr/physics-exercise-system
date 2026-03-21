@@ -24,8 +24,8 @@
           
           <el-select v-model="filterRole" placeholder="所有角色" clearable style="width: 120px; margin-right: 15px;">
             <el-option label="普通学生" :value="0"></el-option>
-            <!-- <el-option label="班主任" :value="1"></el-option> -->
-            <el-option label="管理员" :value="1"></el-option>
+            <el-option label="老师" :value="1"></el-option>
+            <el-option label="管理员" :value="2"></el-option>
           </el-select>
           
           <el-select v-model="filterGrade" placeholder="所有年级" clearable style="width: 120px; margin-right: 15px;">
@@ -169,8 +169,8 @@
         <el-form-item label="角色" prop="duty">
           <el-select v-model="userForm.duty" placeholder="请选择角色">
             <el-option label="普通学生" :value="0"></el-option>
-            <!-- <el-option label="班主任" :value="1"></el-option> -->
-            <el-option label="管理员" :value="1"></el-option>
+            <el-option label="老师" :value="1"></el-option>
+            <el-option label="管理员" :value="2"></el-option>
           </el-select>
         </el-form-item>
         
@@ -321,8 +321,8 @@ export default {
     getRoleName(role) {
       const roles = {
         0: '普通学生',
-        1: '管理员',
-        // 2: '管理员'
+        1: '老师',
+        2: '管理员'
       };
       return roles[role] || '未知';
     },
@@ -332,7 +332,7 @@ export default {
       const types = {
         0: 'info',
         1: 'success',
-        // 2: 'success'
+        2: 'warning'
       };
       return types[role] || 'info';
     },
