@@ -4,7 +4,22 @@
     <div class="page-header">
       <h2 class="page-title">用户管理</h2>
       <div class="header-actions">
-        <el-button type="primary" icon="el-icon-plus" @click="addUser">添加用户</el-button>
+        <el-button 
+          v-if="currentUser.duty === 1 || currentUser.duty === 2" 
+          type="primary" 
+          icon="el-icon-plus" 
+          @click="addUser"
+        >
+          添加用户
+        </el-button>
+        <el-button 
+          v-if="currentUser.duty === 1 || currentUser.duty === 2" 
+          type="success" 
+          icon="el-icon-upload2" 
+          @click="importUsers"
+        >
+          批量导入
+        </el-button>
       </div>
     </div>
     
@@ -24,8 +39,8 @@
           
           <el-select v-model="filterRole" placeholder="所有角色" clearable style="width: 120px; margin-right: 15px;">
             <el-option label="普通学生" :value="0"></el-option>
-            <el-option label="老师" :value="1"></el-option>
-            <el-option label="管理员" :value="2"></el-option>
+            <el-option v-if="currentUser.duty === 2" label="老师" :value="1"></el-option>
+            <el-option v-if="currentUser.duty === 2" label="管理员" :value="2"></el-option>
           </el-select>
           
           <el-select v-model="filterGrade" placeholder="所有年级" clearable style="width: 120px; margin-right: 15px;">
@@ -70,10 +85,14 @@
           
           <el-table-column prop="real_class" label="班级" width="180"></el-table-column>
           
+          <!-- 修复的性别显示列 -->
           <el-table-column label="性别" width="80">
             <template slot-scope="scope">
-              <el-tag :type="scope.row.gender === 1 ? 'primary' : 'danger'" size="small">
-                {{ scope.row.gender === 1 ? '男' : scope.row.gender === 2 ? '女' : '未知' }}
+              <el-tag 
+                :type="getGenderTagType(scope.row.gender)" 
+                size="small"
+              >
+                {{ getGenderDisplay(scope.row) }}
               </el-tag>
             </template>
           </el-table-column>
@@ -90,26 +109,31 @@
           
           <el-table-column prop="email" label="邮箱" width="200"></el-table-column>
           
-          <el-table-column label="操作" width="210" fixed="right">
+          <el-table-column label="操作" width="250" fixed="right">
             <template slot-scope="scope">
               <el-button
+                v-if="canResetPassword(scope.row)"
                 type="success"
                 icon="el-icon-refresh"
                 size="mini"
-                @click="resetUserPwd(scope.row.uid)"
+                @click="resetUserPwd(scope.row)"
               >重置密码</el-button>
+              
               <el-button
+                v-if="canEditUser(scope.row)"
                 type="primary"
                 icon="el-icon-edit"
                 size="mini"
                 @click="editUser(scope.row)"
               >编辑</el-button>
-              <!-- <el-button
+              
+              <el-button
+                v-if="canDeleteUser(scope.row)"
                 type="danger"
                 icon="el-icon-delete"
                 size="mini"
-                @click="deleteUser(scope.row.uid)"
-              >删除</el-button> -->
+                @click="deleteUser(scope.row)"
+              >删除</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -135,24 +159,53 @@
       :visible.sync="dialogVisible"
       width="600px"
       :close-on-click-modal="false"
+      @closed="handleDialogClosed"
     >
-      <el-form :model="userForm" ref="userForm" label-width="100px" :rules="formRules">
+      <el-form 
+        :model="userForm" 
+        ref="userForm" 
+        label-width="100px" 
+        :rules="isAddMode ? formRules : editFormRules"
+        :key="dialogKey"
+      >
         <el-form-item label="姓名" prop="username">
           <el-input v-model="userForm.username" placeholder="请输入姓名"></el-input>
         </el-form-item>
         
         <el-form-item label="账号" prop="account">
-          <el-input v-model="userForm.account" placeholder="请输入账号"></el-input>
+          <el-input 
+            v-model="userForm.account" 
+            placeholder="请输入账号" 
+            :disabled="!isAddMode"
+          ></el-input>
         </el-form-item>
         
-        <el-form-item label="密码" prop="password" v-if="isAddMode">
-          <el-input v-model="userForm.password" type="password" placeholder="请输入密码"></el-input>
+        <el-form-item v-if="isAddMode" label="密码" prop="password">
+          <el-input 
+            v-model="userForm.password" 
+            type="password" 
+            placeholder="请输入密码" 
+            show-password
+          ></el-input>
         </el-form-item>
         
-        <el-form-item label="年级" prop="grade">
-          <el-select v-model="userForm.grade" placeholder="请选择年级">
-            <el-option v-for="grade in gradeOptions" :key="grade" :label="grade" :value="grade"></el-option>
-          </el-select>
+        <el-form-item label="年级" prop="grade" v-if="userForm.duty == 0">
+        <el-select 
+          v-model="userForm.grade" 
+          placeholder="请选择年级"
+          clearable
+        >
+          <el-option label="未选择年级" value=""></el-option>
+          <el-option 
+            v-for="grade in gradeOptions" 
+            :key="grade" 
+            :label="grade" 
+            :value="grade"
+          >
+            <span style="float: left">{{ grade }}</span>
+            <span v-if="grade === '2026'" style="float: right; color: #8492a6; font-size: 13px">当前年级</span>
+          </el-option>
+        </el-select>
         </el-form-item>
         
         <el-form-item label="班级" prop="real_class">
@@ -166,11 +219,19 @@
           </el-radio-group>
         </el-form-item>
         
-        <el-form-item label="角色" prop="duty">
-          <el-select v-model="userForm.duty" placeholder="请选择角色">
+        <el-form-item 
+          v-if="currentUser.duty === 2 || isAddMode" 
+          label="角色" 
+          prop="duty"
+        >
+          <el-select 
+            v-model="userForm.duty" 
+            placeholder="请选择角色" 
+            :disabled="!isAddMode && currentUser.duty === 1"
+          >
             <el-option label="普通学生" :value="0"></el-option>
             <el-option label="老师" :value="1"></el-option>
-            <el-option label="管理员" :value="2"></el-option>
+            <el-option v-if="currentUser.duty === 2" label="管理员" :value="2"></el-option>
           </el-select>
         </el-form-item>
         
@@ -181,41 +242,92 @@
         <el-form-item label="邮箱" prop="email">
           <el-input v-model="userForm.email" placeholder="请输入邮箱"></el-input>
         </el-form-item>
-        
-        <!-- <el-form-item label="头像" prop="head_img">
-          <el-upload
-            class="avatar-uploader"
-            action="https://jsonplaceholder.typicode.com/posts/"
-            :show-file-list="false"
-            :on-success="handleAvatarSuccess"
-            :before-upload="beforeAvatarUpload"
-          >
-            <img v-if="userForm.head_img" :src="userForm.head_img" class="avatar">
-            <i v-else class="el-icon-plus avatar-uploader-icon"></i>
-          </el-upload>
-        </el-form-item> -->
       </el-form>
       
       <span slot="footer" class="dialog-footer">
         <el-button @click="dialogVisible = false">取 消</el-button>
-        <el-button type="primary" @click="submitUserForm">确 定</el-button>
+        <el-button type="primary" @click="submitUserForm" :loading="submitting">确 定</el-button>
+      </span>
+    </el-dialog>
+    
+    <!-- 批量导入对话框 -->
+    <el-dialog
+      title="批量导入用户"
+      :visible.sync="importDialogVisible"
+      width="520px"
+      :close-on-click-modal="false"
+    >
+      <div class="import-guide">
+        <h4>导入说明：</h4>
+        <p>1. 请下载Excel模板，按格式填写数据</p>
+        <p>2. 文件应为.xlsx格式，最大5MB</p>
+        <p>3. 必填字段：姓名、账号（学号）、年级（四位数）、班级、性别，请勿改变表头列</p>
+        <p>4. 角色：学生、老师、管理员（老师只能导入学生）</p>
+        <br>
+        <p>导入成功之后密码默认为初始密码，格式：姓名首字母大写@账号</p>
+        <p>例如：李四，学号123456，初始密码是LS@123456，后续可主动修改密码</p>
+        
+        <div class="template-download">
+          <el-button type="text" @click="downloadTemplate">下载Excel模板</el-button>
+        </div>
+        
+        <el-upload
+          class="upload-demo"
+          drag
+          action="#"
+          :auto-upload="false"
+          :on-change="handleFileChange"
+          :before-upload="beforeUpload"
+          :show-file-list="false"
+          :accept="'.xlsx,.xls'"
+        >
+          <i class="el-icon-upload"></i>
+          <div class="el-upload__text">将文件拖到此处，或<em>点击上传</em></div>
+          <div class="el-upload__tip" slot="tip">只能上传Excel文件，且不超过5MB</div>
+        </el-upload>
+        
+        <div v-if="uploadFile" class="upload-info">
+          <p>已选择文件：{{ uploadFile.name }}</p>
+          <p>文件大小：{{ (uploadFile.size / 1024).toFixed(2) }} KB</p>
+        </div>
+      </div>
+      
+      <span slot="footer" class="dialog-footer">
+        <el-button @click="importDialogVisible = false">取 消</el-button>
+        <el-button 
+          type="primary" 
+          @click="handleImport" 
+          :disabled="!uploadFile"
+          :loading="importing"
+        >
+          开始导入
+        </el-button>
       </span>
     </el-dialog>
   </div>
 </template>
 
 <script>
+import * as XLSX from 'xlsx';
+
 export default {
   name: 'UserList',
   data() {
     return {
       loading: false,
+      submitting: false,
+      importing: false,
+      currentUser: {
+        uid: 0,
+        duty: 0,
+        username: ''
+      },
       users: [],
       filteredUsers: [],
       searchKeyword: '',
       filterRole: null,
       filterGrade: null,
-      gradeOptions: ['2025', '2024', '2023', '2022'],
+      gradeOptions: [],
       currentPage: 1,
       pageSize: 10,
       totalUsers: 0,
@@ -224,6 +336,7 @@ export default {
       dialogVisible: false,
       isAddMode: true,
       dialogTitle: '添加用户',
+      dialogKey: 0,
       userForm: {
         uid: null,
         username: '',
@@ -234,8 +347,7 @@ export default {
         gender: 1,
         duty: 0,
         phone: '',
-        email: '',
-        head_img: ''
+        email: ''
       },
       formRules: {
         username: [
@@ -252,72 +364,135 @@ export default {
         ],
         grade: [
           { required: true, message: '请选择年级', trigger: 'change' }
+        ],
+        real_class: [
+          { required: true, message: '请输入班级', trigger: 'blur' }
+        ],
+        gender: [
+          { required: true, message: '请选择性别', trigger: 'change' }
+        ],
+        duty: [
+          { required: true, message: '请选择角色', trigger: 'change' }
         ]
-      }
+      },
+      editFormRules: {
+        username: [
+          { required: true, message: '请输入姓名', trigger: 'blur' },
+          { min: 2, max: 10, message: '长度在 2 到 10 个字符', trigger: 'blur' }
+        ],
+        grade: [
+          { required: true, message: '请选择年级', trigger: 'change' }
+        ],
+        real_class: [
+          { required: true, message: '请输入班级', trigger: 'blur' }
+        ],
+        gender: [
+          { required: true, message: '请选择性别', trigger: 'change' }
+        ]
+      },
+      
+      // 批量导入相关
+      importDialogVisible: false,
+      uploadFile: null
     };
   },
-  mounted() {
-    this.fetchUsers();
+  computed: {
+
+  },
+  async mounted() {
+    this.gradeOptions = this.generateGradeOptions();
+
+    await this.getCurrentUser();
+    await this.fetchUsers();
   },
   methods: {
+    // 生成年级选项
+    generateGradeOptions() {
+      const currentYear = new Date().getFullYear(); // 获取当前年份
+      const startYear = 2022; // 起始年份
+      const grades = [];
+      
+      for (let year = currentYear; year >= startYear; year--) {
+        grades.push(year.toString()); // 转换为字符串
+      }
+      
+      return grades;
+    },
+    // 获取当前用户信息
+    async getCurrentUser() {
+      try {
+        const token = localStorage.getItem('token');
+        if (!token) {
+          this.$message.error('请先登录');
+          this.$router.push('/login');
+          return;
+        }
+        
+        const response = await this.$axios.get(`/user/getToken?token=${token}`);
+        if (response.data) {
+          this.currentUser = {
+            uid: response.data.uid,
+            duty: response.data.duty || 0,
+            username: response.data.username || ''
+          };
+        }
+      } catch (error) {
+        console.error('获取用户信息失败:', error);
+        this.$message.error('获取用户信息失败');
+      }
+    },
+    
     // 获取用户列表
     async fetchUsers() {
       this.loading = true;
       try {
-        // 模拟API请求
-        const response = await this.$axios.get('/user/getAllUsers');
-        console.log(response);
-        // 模拟数据
-        // await new Promise(resolve => setTimeout(resolve, 800));
+        const token = localStorage.getItem('token');
+        if (!token) {
+          this.$message.error('请先登录');
+          this.$router.push('/login');
+          return;
+        }
         
-        // // 模拟响应数据
-        const mockUsers = response.data;
-        this.users = response.data;
-        this.filteredUsers = mockUsers.slice(0, this.pageSize);
-        this.totalUsers = mockUsers.length;
+        const response = await this.$axios.get('/user/getAllUsers', {
+          headers: {
+            'Authorization': `Bearer ${token}`
+          }
+        });
+        
+        this.users = response.data || [];
+        
+        // 初始显示
+        this.filterUsers();
       } catch (error) {
         console.error('获取用户列表失败:', error);
-        this.$message.error('获取用户列表失败');
+        if (error.response?.status === 401) {
+          this.$message.error('登录已过期，请重新登录');
+          localStorage.removeItem('token');
+          this.$router.push('/login');
+        } else {
+          this.$message.error('获取用户列表失败: ' + (error.message || '未知错误'));
+        }
       } finally {
         this.loading = false;
       }
     },
     
-    // 生成模拟用户数据
-    generateMockUsers(count) {
-      const mockUsers = [];
-      const genders = [1, 2];
-      const roles = [0, 1, 2];
-      const grades = ['大一', '大二', '大三', '大四', '研一', '研二', '研三'];
-      const classes = ['物理学2201', '物理学2202', '电子信息2201', '电子信息2202', '通信工程2201', '通信工程2202'];
-      
-      for (let i = 1; i <= count; i++) {
-        const gender = genders[Math.floor(Math.random() * genders.length)];
-        const role = roles[Math.floor(Math.random() * roles.length)];
-        const grade = grades[Math.floor(Math.random() * grades.length)];
-        const userClass = classes[Math.floor(Math.random() * classes.length)];
-        
-        mockUsers.push({
-          uid: i,
-          username: `用户${i}`,
-          account: `user${i}`,
-          password: '********',
-          grade: grade,
-          real_class: userClass,
-          gender: gender,
-          duty: role,
-          phone: `138${Math.floor(10000000 + Math.random() * 90000000)}`,
-          email: `user${i}@example.com`,
-          head_img: gender === 1 ? 
-            'https://randomuser.me/api/portraits/men/' + Math.floor(Math.random() * 100) + '.jpg' : 
-            'https://randomuser.me/api/portraits/women/' + Math.floor(Math.random() * 100) + '.jpg'
-        });
+    // 获取性别显示值
+    getGenderDisplay(user) {
+      if (user.gender_display) {
+        return user.gender_display;
       }
-      
-      return mockUsers;
+      if (user.gender === 1) return '男';
+      if (user.gender === 2) return '女';
+      return '未知';
     },
     
-    // 获取角色名称
+    getGenderTagType(gender) {
+      if (gender === 1) return 'primary';
+      if (gender === 2) return 'danger';
+      return 'info';
+    },
+    
     getRoleName(role) {
       const roles = {
         0: '普通学生',
@@ -327,7 +502,6 @@ export default {
       return roles[role] || '未知';
     },
     
-    // 获取角色标签类型
     getRoleTagType(role) {
       const types = {
         0: 'info',
@@ -337,13 +511,38 @@ export default {
       return types[role] || 'info';
     },
     
-    // 处理搜索
+    canResetPassword(user) {
+      if (this.currentUser.duty === 2) {
+        return true;
+      } else if (this.currentUser.duty === 1) {
+        return user.duty === 0;
+      }
+      return false;
+    },
+    
+    canEditUser(user) {
+      if (this.currentUser.duty === 2) {
+        return true;
+      } else if (this.currentUser.duty === 1) {
+        return user.duty === 0;
+      } else if (this.currentUser.duty === 0) {
+        return this.currentUser.uid === user.uid;
+      }
+      return false;
+    },
+    
+    canDeleteUser(user) {
+      if (this.currentUser.duty === 2) {
+        return this.currentUser.uid !== user.uid;
+      }
+      return false;
+    },
+    
     handleSearch() {
       this.currentPage = 1;
       this.filterUsers();
     },
     
-    // 重置筛选条件
     resetFilters() {
       this.searchKeyword = '';
       this.filterRole = null;
@@ -352,26 +551,26 @@ export default {
       this.filterUsers();
     },
     
-    // 筛选用户
     filterUsers() {
       let result = this.users;
       
-      // 关键词搜索
+      if (this.currentUser.duty === 1) {
+        result = result.filter(user => user.duty === 0);
+      }
+      
       if (this.searchKeyword) {
         const keyword = this.searchKeyword.toLowerCase();
         result = result.filter(user => 
-          user.username.toLowerCase().includes(keyword) ||
-          user.account.toLowerCase().includes(keyword) ||
+          (user.username && user.username.toLowerCase().includes(keyword)) ||
+          (user.account && user.account.toLowerCase().includes(keyword)) ||
           (user.real_class && user.real_class.toLowerCase().includes(keyword))
         );
       }
       
-      // 角色筛选
       if (this.filterRole !== null) {
         result = result.filter(user => user.duty === this.filterRole);
       }
       
-      // 年级筛选
       if (this.filterGrade) {
         result = result.filter(user => user.grade === this.filterGrade);
       }
@@ -380,20 +579,18 @@ export default {
       this.updatePaginatedUsers(result);
     },
     
-    // 更新分页后的用户数据
     updatePaginatedUsers(users) {
       const start = (this.currentPage - 1) * this.pageSize;
       const end = start + this.pageSize;
       this.filteredUsers = users.slice(start, end);
     },
     
-    // 每页数量变化
     handleSizeChange(size) {
       this.pageSize = size;
+      this.currentPage = 1;
       this.filterUsers();
     },
     
-    // 当前页变化
     handleCurrentChange(page) {
       this.currentPage = page;
       this.filterUsers();
@@ -402,7 +599,8 @@ export default {
     // 添加用户
     addUser() {
       this.isAddMode = true;
-      this.dialogTitle = '添加用户';
+      this.dialogTitle = this.currentUser.duty === 1 ? '添加学生' : '添加用户';
+      
       this.userForm = {
         uid: null,
         username: '',
@@ -411,141 +609,353 @@ export default {
         grade: '',
         real_class: '',
         gender: 1,
-        duty: 0,
+        duty: this.currentUser.duty === 1 ? 0 : 0,
         phone: '',
-        email: '',
-        head_img: ''
+        email: ''
       };
+      
       this.dialogVisible = true;
+      this.dialogKey += 1;
+      
+      this.$nextTick(() => {
+        if (this.$refs.userForm) {
+          this.$refs.userForm.clearValidate();
+        }
+      });
     },
     
     // 编辑用户
     editUser(user) {
       this.isAddMode = false;
       this.dialogTitle = '编辑用户';
+      
+      if (this.currentUser.duty === 1 && user.duty !== 0) {
+        this.$message.warning('老师只能编辑学生信息');
+        return;
+      }
+      
       this.userForm = {
-        ...user,
-        password: '' // 编辑时不显示密码
+        uid: user.uid,
+        username: user.username || '',
+        account: user.account || '',
+        password: '',
+        grade: user.grade || '',
+        real_class: user.real_class || '',
+        gender: user.gender || 1,
+        duty: user.duty || 0,
+        phone: user.phone || '',
+        email: user.email || ''
       };
+      
       this.dialogVisible = true;
-      // this.$notify({
-      //     title: '注意',
-      //     message: '编辑功能未制作，修改无效！',
-      //     type: 'warning',
-      //     duration: 0
-      //   });
-    },
-    
-    // 删除用户
-    deleteUser(uid) {
-      this.$confirm('确定要删除该用户吗?', '提示', {
-        confirmButtonText: '确定',
-        cancelButtonText: '取消',
-        type: 'warning'
-      }).then(() => {
-        // 模拟删除请求
-        // await this.$axios.delete(`/api/users/${uid}`);
-        
-        // 模拟删除成功
-        this.users = this.users.filter(user => user.uid !== uid);
-        this.filterUsers();
-        this.$message.success('用户删除成功');
-      }).catch(() => {
-        this.$message.info('已取消删除');
-      });
-    },
-    resetUserPwd(uid) {
-      this.$confirm('确定要给当前用户重置密码吗?', '提示', {
-        confirmButtonText: '确定',
-        cancelButtonText: '取消',
-        type: 'warning'
-      }).then(() => {
-        // 模拟删除请求
-        this.$axios.post(`/user/resetPassword?uid=${uid}`);
-        
-        // 模拟删除成功
-        // this.users = this.users.filter(user => user.uid !== uid);
-        this.filterUsers();
-        this.$message.success('用户密码重置成功！');
-      }).catch(() => {
-        this.$message.info('已取消操作');
-      });
-    },
-    gotoDiary(account){
-        this.$router.push(`/manage/diaryList?account=${account}`)
-    },
-    // 提交用户表单
-    submitUserForm() {
-      this.$refs.userForm.validate(async (valid) => {
-        if (valid) {
-          try {
-            if (this.isAddMode) {
-              // 模拟添加用户请求
-              // const response = await this.$axios.post('/api/users', this.userForm);
-              
-              // 模拟添加成功
-              const newUser = {
-                ...this.userForm,
-                uid: this.users.length + 1
-              };
-              this.users.unshift(newUser);
-              this.$message.success('用户添加成功');
-            } else {
-              const user = {
-                gender: this.userForm.gender.toString(),
-                email: this.userForm.email,
-                phone: this.userForm.phone 
-              }
-              console.log(user, this.userForm.uid)
-              // 更新用户请求
-              await this.$axios.put(`/user/updateUserInfo?uid=${this.userForm.uid}`, user, {
-                headers: {
-                  'Content-Type': 'application/json',
-                  'Authorization': `Bearer ${localStorage.getItem("token")}`
-                }
-              })
-              
-              // 模拟更新成功
-              const index = this.users.findIndex(u => u.uid === this.userForm.uid);
-              if (index !== -1) {
-                this.users.splice(index, 1, this.userForm);
-              }
-              this.$message.success('用户信息更新成功');
-            }
-            
-            this.filterUsers();
-            this.dialogVisible = false;
-          } catch (error) {
-            console.error('保存用户失败:', error);
-            this.$message.error('保存用户失败');
-          }
-        } else {
-          this.$message.warning('请填写完整的表单信息');
-          return false;
+      this.dialogKey += 1;
+      
+      this.$nextTick(() => {
+        if (this.$refs.userForm) {
+          this.$refs.userForm.clearValidate();
         }
       });
     },
     
-    // 头像上传成功
-    handleAvatarSuccess(res, file) {
-      this.userForm.head_img = URL.createObjectURL(file.raw);
+    // 删除用户
+    async deleteUser(user) {
+      if (this.currentUser.uid === user.uid) {
+        this.$message.warning('不能删除自己的账户');
+        return;
+      }
+      
+      try {
+        await this.$confirm(`确定要删除用户 "${user.username}" 吗?`, '提示', {
+          confirmButtonText: '确定',
+          cancelButtonText: '取消',
+          type: 'warning'
+        });
+        
+        const token = localStorage.getItem('token');
+        const response = await this.$axios.delete(`/user/deleteUserById?uid=${user.uid}`, {
+          headers: {
+            'Authorization': `Bearer ${token}`
+          }
+        });
+        
+        if (response.status === 200) {
+          this.$message.success('用户删除成功');
+          this.fetchUsers();
+        }
+      } catch (error) {
+        if (error === 'cancel' || error.message === 'cancel') {
+          this.$message.info('已取消删除');
+        } else {
+          console.error('删除失败:', error);
+          if (error.response?.status === 403) {
+            this.$message.error('权限不足，只有管理员可以删除用户');
+          } else if (error.response?.status === 404) {
+            this.$message.error('用户不存在');
+          } else {
+            this.$message.error('删除失败: ' + (error.response?.data?.error || error.message));
+          }
+        }
+      }
     },
     
-    // 头像上传前校验
-    beforeAvatarUpload(file) {
-      const isJPG = file.type === 'image/jpeg';
-      const isPNG = file.type === 'image/png';
-      const isLt2M = file.size / 1024 / 1024 < 2;
+    // 重置用户密码
+    async resetUserPwd(user) {
+      try {
+        await this.$confirm(`确定要重置用户 "${user.username}" 的密码吗?`, '提示', {
+          confirmButtonText: '确定',
+          cancelButtonText: '取消',
+          type: 'warning'
+        });
+        
+        const token = localStorage.getItem('token');
+        const response = await this.$axios.post(`/user/resetPassword?uid=${user.uid}`, {}, {
+          headers: {
+            'Authorization': `Bearer ${token}`
+          }
+        });
+        
+        if (response.status === 200) {
+          this.$message.success('密码重置成功，新密码为：用户名+账号的MD5值');
+        }
+      } catch (error) {
+        if (error === 'cancel' || error.message === 'cancel') {
+          this.$message.info('已取消操作');
+        } else {
+          console.error('重置密码失败:', error);
+          if (error.response?.status === 403) {
+            this.$message.error('权限不足，老师只能给学生重置密码');
+          } else if (error.response?.status === 404) {
+            this.$message.error('用户不存在');
+          } else {
+            this.$message.error('密码重置失败: ' + (error.response?.data?.error || error.message));
+          }
+        }
+      }
+    },
+    
+    // 提交用户表单（包含添加用户功能）
+    submitUserForm() {
+      this.$refs.userForm.validate(async (valid) => {
+        if (!valid) {
+          this.$message.warning('请填写完整的表单信息');
+          return false;
+        }
+        
+        this.submitting = true;
+        
+        try {
+          const token = localStorage.getItem('token');
+          if (!token) {
+            this.$message.error('请先登录');
+            this.$router.push('/login');
+            return;
+          }
+          
+          if (this.isAddMode) {
+            // 添加用户
+            const userData = {
+              username: this.userForm.username,
+              account: this.userForm.account,
+              password: this.userForm.password,
+              grade: this.userForm.grade,
+              real_class: this.userForm.real_class,
+              gender: this.userForm.gender.toString(),
+              duty: this.userForm.duty,
+              phone: this.userForm.phone || '',
+              email: this.userForm.email || ''
+            };
+            
+            const response = await this.$axios.post('/user/addUserInfo', userData, {
+              headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+              }
+            });
+            
+            if (response.status === 201) {
+              this.$message.success('用户添加成功');
+              this.dialogVisible = false;
+              await this.fetchUsers();
+            }
+          } else {
+            // 编辑用户
+            const updateData = {
+              username: this.userForm.username,
+              grade: this.userForm.grade,
+              real_class: this.userForm.real_class,
+              gender: this.userForm.gender.toString(),
+              phone: this.userForm.phone || '',
+              email: this.userForm.email || ''
+            };
+            
+            if (this.currentUser.duty === 2) {
+              updateData.duty = this.userForm.duty;
+            }
+            
+            const response = await this.$axios.put(
+              `/user/updateUserInfo?uid=${this.userForm.uid}`, 
+              updateData, 
+              {
+                headers: {
+                  'Authorization': `Bearer ${token}`,
+                  'Content-Type': 'application/json'
+                }
+              }
+            );
+            
+            if (response.status === 200) {
+              this.$message.success('用户信息更新成功');
+              this.dialogVisible = false;
+              await this.fetchUsers();
+            }
+          }
+        } catch (error) {
+          console.error('保存用户失败:', error);
+          this.handleUpdateError(error);
+        } finally {
+          this.submitting = false;
+        }
+      });
+    },
+    
+    handleUpdateError(error) {
+      if (error.response) {
+        console.error('响应数据:', error.response.data);
+        console.error('状态码:', error.response.status);
+        
+        if (error.response.status === 422) {
+          this.$message.error(`参数验证失败: ${JSON.stringify(error.response.data.detail || error.response.data)}`);
+        } else if (error.response.status === 403) {
+          this.$message.error('权限不足: ' + (error.response.data?.error || ''));
+        } else if (error.response.status === 400) {
+          this.$message.error('请求参数错误: ' + (error.response.data?.error || ''));
+        } else if (error.response.status === 404) {
+          this.$message.error('用户不存在');
+        } else {
+          this.$message.error('保存失败: ' + (error.response.data?.message || error.message || '未知错误'));
+        }
+      } else if (error.request) {
+        console.error('请求数据:', error.request);
+        this.$message.error('网络请求失败，请检查网络连接');
+      } else {
+        this.$message.error('请求配置错误: ' + error.message);
+      }
+    },
+    
+    handleDialogClosed() {
+      if (this.$refs.userForm) {
+        this.$refs.userForm.resetFields();
+      }
+    },
+    
+    // 批量导入相关方法
+    importUsers() {
+      this.importDialogVisible = true;
+      this.uploadFile = null;
+    },
+    
+    downloadTemplate() {
+      // 创建模板数据 (二维数组)
+      const templateData = [
+        ['姓名', '账号', '年级', '班级', '性别', '身份', '电话', '邮箱'], // 表头
+        ['张三', '220808000', '2022', '物理学(公费师范)2201', '男', '学生', '13800138000', 'zhangsan@example.com'],
+        ['李四', '230801001', '2023', '物理学2301', '女', '学生', '13800138001', 'lisi@example.com'],
+        ['王老师', 'wangteacher', '', '', '男', '老师', '13800138002', 'wang@example.com']
+      ];
+
+      // 1. 创建一个新的工作簿
+      const wb = XLSX.utils.book_new();
+
+      // 2. 将二维数组转换为工作表 (Sheet) 对象
+      //    从 templateData 的第一行创建列标题
+      const ws = XLSX.utils.aoa_to_sheet(templateData);
+
+      // 3. 将工作表添加到工作簿，并命名为 '用户模板'
+      XLSX.utils.book_append_sheet(wb, ws, '用户模板');
+
+      // 4. 将工作簿写入二进制数据
+      const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+
+      // 5. 创建Blob对象 (MIME类型应为Excel)
+      const blob = new Blob([wbout], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+
+      // 6. 创建下载链接并触发下载
+      const link = document.createElement('a');
+      const url = URL.createObjectURL(blob);
+      link.href = url;
+      // 修改下载的文件名
+      link.setAttribute('download', '用户导入模板.xlsx');
+      document.body.appendChild(link);
+      link.click();
+
+      // 7. 清理
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+
+      this.$message.success('模板下载成功');
+    },
+    
+    handleFileChange(file, fileList) {
+      this.uploadFile = file.raw;
+    },
+    
+    beforeUpload(file) {
+      const isExcel = file.type === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
+                     file.type === 'application/vnd.ms-excel';
+      const isLt5M = file.size / 1024 / 1024 < 5;
       
-      if (!isJPG && !isPNG) {
-        this.$message.error('上传头像图片只能是 JPG/PNG 格式!');
+      if (!isExcel) {
+        this.$message.error('只能上传Excel文件!');
+        return false;
       }
-      if (!isLt2M) {
-        this.$message.error('上传头像图片大小不能超过 2MB!');
+      if (!isLt5M) {
+        this.$message.error('文件大小不能超过5MB!');
+        return false;
       }
-      return (isJPG || isPNG) && isLt2M;
+      return true;
+    },
+    
+    async handleImport() {
+      if (!this.uploadFile) {
+        this.$message.warning('请先选择文件');
+        return;
+      }
+      
+      this.importing = true;
+      
+      try {
+        const token = localStorage.getItem('token');
+        const formData = new FormData();
+        formData.append('file', this.uploadFile);
+        
+        // 调用后端导入接口
+        const response = await this.$axios.post('/user/importUsers', formData, {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'multipart/form-data'
+          }
+        });
+        
+        if (response.status === 200) {
+          this.$message.success(`成功导入 ${response.data.success_count} 个用户`);
+          this.importDialogVisible = false;
+          await this.fetchUsers();
+        }
+      } catch (error) {
+        console.error('导入失败:', error);
+        if (error.response?.status === 400) {
+          this.$message.error('导入失败: ' + (error.response.data?.error || ''));
+        } else if (error.response?.status === 403) {
+          this.$message.error('权限不足: ' + (error.response.data?.error || ''));
+        } else {
+          this.$message.error('导入失败: ' + (error.message || '未知错误'));
+        }
+      } finally {
+        this.importing = false;
+        this.uploadFile = null;
+      }
     }
-  }
+  },
 };
 </script>
 
@@ -569,6 +979,11 @@ export default {
   font-weight: bold;
 }
 
+.header-actions {
+  display: flex;
+  gap: 10px;
+}
+
 .filter-section {
   margin-bottom: 20px;
 }
@@ -576,6 +991,8 @@ export default {
 .filter-content {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 .user-list-section {
@@ -597,6 +1014,7 @@ export default {
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 
 .user-avatar img {
@@ -613,16 +1031,23 @@ export default {
 .user-details {
   display: flex;
   flex-direction: column;
+  min-width: 0;
 }
 
 .username {
   font-weight: bold;
   margin-bottom: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .account {
   font-size: 12px;
   color: #909399;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .pagination-container {
@@ -631,34 +1056,64 @@ export default {
   justify-content: flex-end;
 }
 
-.avatar-uploader {
-  display: inline-block;
+/* 批量导入样式 */
+.import-guide {
+  padding: 10px 0;
 }
 
-.avatar-uploader >>> .el-upload {
-  border: 1px dashed #d9d9d9;
-  border-radius: 6px;
-  cursor: pointer;
-  position: relative;
-  overflow: hidden;
+.import-guide h4 {
+  margin-bottom: 10px;
+  color: #303133;
 }
 
-.avatar-uploader >>> .el-upload:hover {
-  border-color: #409EFF;
+.import-guide p {
+  margin: 5px 0;
+  color: #606266;
+  font-size: 14px;
 }
 
-.avatar-uploader-icon {
-  font-size: 28px;
-  color: #8c939d;
-  width: 120px;
-  height: 120px;
-  line-height: 120px;
-  text-align: center;
+.template-download {
+  margin: 15px 0;
+  padding: 10px 0;
+  border-bottom: 1px solid #ebeef5;
 }
 
-.avatar {
-  width: 120px;
-  height: 120px;
-  display: block;
+.upload-info {
+  margin-top: 15px;
+  padding: 10px;
+  background-color: #f5f7fa;
+  border-radius: 4px;
+}
+
+.upload-info p {
+  margin: 5px 0;
+  font-size: 13px;
+  color: #909399;
+}
+
+/* 响应式调整 */
+@media (max-width: 768px) {
+  .filter-content {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  
+  .filter-content .el-input,
+  .filter-content .el-select,
+  .filter-content .el-button {
+    width: 100%;
+    margin-right: 0;
+    margin-bottom: 10px;
+  }
+  
+  .header-actions {
+    flex-direction: column;
+    width: 100%;
+  }
+  
+  .header-actions .el-button {
+    width: 100%;
+    margin-bottom: 10px;
+  }
 }
 </style>

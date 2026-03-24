@@ -493,7 +493,7 @@ export default {
           // 如果需要显示总条数，可能需要后端返回，这里暂时使用当前页条数
           this.totalCount = response.data.length;
           
-          this.$message.success(`成功加载 ${this.templateList.length} 条模板数据`);
+          // this.$message.success(`成功加载 ${this.templateList.length} 条模板数据`);
         } else {
           this.templateList = [];
           this.totalCount = 0;

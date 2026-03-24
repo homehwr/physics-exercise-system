@@ -28,28 +28,30 @@
               <div class="avatar-container">
                 <el-avatar 
                   :size="120" 
-                  :src="userInfo.head_img || defaultAvatar"
+                  :src="displayUserInfo.head_img || defaultAvatar"
                   class="user-avatar"
                 />
                 <el-upload
                   class="avatar-uploader"
-                  action="/api/upload"
+                  :action="uploadAction"
                   :show-file-list="false"
                   :on-success="handleAvatarSuccess"
                   :before-upload="beforeAvatarUpload"
                   :on-error="handleAvatarError"
                   :headers="uploadHeaders"
+                  :data="uploadData"
                 >
                   <el-button 
                     type="primary" 
                     size="small" 
                     icon="el-icon-camera"
                     class="avatar-upload-btn"
+                    :loading="uploading"
                   >
-                    更换头像
+                    {{ uploading ? '上传中...' : '更换头像' }}
                   </el-button>
                 </el-upload>
-                <p class="avatar-hint">支持JPG、PNG格式，小于5MB</p>
+                <p class="avatar-hint">支持JPG、PNG、GIF、WEBP格式，小于5MB</p>
               </div>
             </div>
             
@@ -90,34 +92,38 @@
                 <el-input 
                   v-model="userInfo.email" 
                   placeholder="请输入邮箱地址"
+                  @blur="validateEmail"
                 >
                   <template slot="prepend">
                     <i class="el-icon-message"></i>
                   </template>
                 </el-input>
+                <div v-if="emailError" class="field-error">{{ emailError }}</div>
               </el-form-item>
               
               <el-form-item label="手机号" prop="phone">
                 <el-input 
                   v-model="userInfo.phone" 
                   placeholder="请输入手机号"
+                  @blur="validatePhone"
                 >
                   <template slot="prepend">
                     <i class="el-icon-phone"></i>
                   </template>
                 </el-input>
+                <div v-if="phoneError" class="field-error">{{ phoneError }}</div>
               </el-form-item>
               
               <el-form-item label="性别" prop="gender">
                 <el-radio-group v-model="userInfo.gender">
-                  <el-radio label="男">男</el-radio>
-                  <el-radio label="女">女</el-radio>
+                  <el-radio :label="1">男</el-radio>
+                  <el-radio :label="2">女</el-radio>
                 </el-radio-group>
               </el-form-item>
               
               <el-form-item label="身份" prop="duty">
                 <el-input 
-                  v-model="userInfo.duty" 
+                  :value="displayRole" 
                   placeholder="身份"
                   :disabled="true"
                 >
@@ -184,6 +190,7 @@
                     placeholder="请输入新密码"
                     type="password"
                     show-password
+                    @input="checkPasswordStrength"
                   >
                     <template slot="prepend">
                       <i class="el-icon-lock"></i>
@@ -213,7 +220,7 @@
                 </el-form-item>
                 
                 <!-- 密码强度指示器 -->
-                <div class="password-strength">
+                <div class="password-strength" v-if="passwordForm.newPassword">
                   <p>密码强度：</p>
                   <div class="strength-bar" :class="strengthClass"></div>
                   <span class="strength-text">{{ strengthText }}</span>
@@ -274,8 +281,6 @@ export default {
         callback(new Error('请输入新密码'));
       } else if (value.length < 6 || value.length > 20) {
         callback(new Error('密码长度在6-20个字符之间'));
-      } else if (!/[a-zA-Z]/.test(value) || !/\d/.test(value)) {
-        callback(new Error('密码必须包含字母和数字'));
       } else {
         callback();
       }
@@ -285,12 +290,31 @@ export default {
       loading: false,
       saving: false,
       passwordChanging: false,
+      uploading: false,
       defaultAvatar: 'https://fanryes-00.oss-cn-shenzhen.aliyuncs.com/prod/SDB/UploadFiles/2025-04-11/20250411103839344.jpeg',
+      // 头像上传相关
       uploadHeaders: {
-        // 如果有token验证，这里可以添加
-        // 'Authorization': 'Bearer ' + localStorage.getItem('token')
+        'Authorization': 'Bearer ' + (localStorage.getItem('token') || '')
       },
-      userInfo: {},
+      uploadData: {},
+      uploadAction: '',
+      
+      // 用户信息
+      userInfo: {
+        uid: 0,
+        username: '',
+        account: '',
+        email: '',
+        phone: '',
+        gender: 1,
+        duty: 0,
+        head_img: ''
+      },
+      
+      // 表单验证错误
+      emailError: '',
+      phoneError: '',
+      
       passwordForm: {
         oldPassword: '',
         newPassword: '',
@@ -298,12 +322,10 @@ export default {
       },
       userRules: {
         email: [
-          { required: true, message: '请输入邮箱地址', trigger: 'blur' },
-          { type: 'email', message: '请输入正确的邮箱地址', trigger: ['blur', 'change'] }
+          { required: true, message: '请输入邮箱地址', trigger: 'blur' }
         ],
         phone: [
-          { required: true, message: '请输入手机号', trigger: 'blur' },
-          { pattern: /^1[3-9]\d{9}$/, message: '请输入正确的手机号', trigger: ['blur', 'change'] }
+          { required: true, message: '请输入手机号', trigger: 'blur' }
         ]
       },
       passwordRules: {
@@ -320,6 +342,30 @@ export default {
     };
   },
   computed: {
+    // 计算属性：显示角色文字，但不修改原始数据
+    displayRole() {
+      const roles = {
+        0: '普通学生',
+        1: '老师', 
+        2: '管理员'
+      };
+      return roles[this.userInfo.duty] || '未知';
+    },
+    
+    // 计算属性：用于显示的性别文字
+    displayGender() {
+      return this.userInfo.gender === 1 ? '男' : '女';
+    },
+    
+    // 计算属性：用于显示的用户信息（不修改原始数据）
+    displayUserInfo() {
+      return {
+        ...this.userInfo,
+        duty: this.displayRole,
+        gender: this.displayGender
+      };
+    },
+    
     // 密码强度计算
     passwordStrength() {
       if (!this.passwordForm.newPassword) return 0;
@@ -364,6 +410,10 @@ export default {
       return 'strong';
     }
   },
+  created() {
+    // 设置上传地址
+    this.uploadAction = `${this.$webUrl || ''}/upload/image`;
+  },
   mounted() {
     this.loadUserInfo();
   },
@@ -371,15 +421,57 @@ export default {
     // 加载用户信息
     loadUserInfo() {
       this.loading = true;
-      // 从Vuex获取用户信息
+      
+      // 从Vuex获取用户信息，但不直接修改store
       const user = this.$store.state.User;
-      this.userInfo = user;
+      
+      // 复制用户信息，避免直接修改store
+      this.userInfo = {
+        uid: user.uid || 0,
+        username: user.username || '',
+        account: user.account || '',
+        email: user.email || '',
+        phone: user.phone || '',
+        gender: user.gender || 1, // 保持数字格式
+        duty: user.duty || 0, // 保持数字格式
+        head_img: user.head_img || ''
+      };
+      
       this.loading = false;
-      if (this.userInfo.duty == '1'){
-        this.userInfo.duty = "老师";
-      } else {
-        this.userInfo.duty = "学生";
+    },
+    
+    // 验证邮箱格式
+    validateEmail() {
+      const email = this.userInfo.email;
+      if (email && !this.isValidEmail(email)) {
+        this.emailError = '邮箱格式不正确';
+        return false;
       }
+      this.emailError = '';
+      return true;
+    },
+    
+    // 验证手机号格式
+    validatePhone() {
+      const phone = this.userInfo.phone;
+      if (phone && !this.isValidPhone(phone)) {
+        this.phoneError = '手机号格式不正确';
+        return false;
+      }
+      this.phoneError = '';
+      return true;
+    },
+    
+    // 邮箱验证函数
+    isValidEmail(email) {
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      return emailRegex.test(email);
+    },
+    
+    // 手机号验证函数
+    isValidPhone(phone) {
+      const phoneRegex = /^1[3-9]\d{9}$/;
+      return phoneRegex.test(phone);
     },
     
     // 上传前验证
@@ -395,24 +487,25 @@ export default {
         this.$message.error('图片大小不能超过5MB!');
         return false;
       }
+      
+      this.uploading = true;
       return true;
     },
     
     // 上传成功
     handleAvatarSuccess(res, file) {
+      this.uploading = false;
+      
       if (res && res.url) {
-        this.userInfo.head_img = res.url;
+        const avatarUrl = res.url;
+        
+        // 更新本地状态
+        this.userInfo.head_img = avatarUrl;
+        
         this.$message.success('头像上传成功');
         
-        // 更新Vuex中的用户头像
-        if (this.$store && this.$store.commit) {
-          this.$store.commit('UPDATE_USER_INFO', {
-            head_img: res.url
-          });
-        }
-        
         // 调用API更新用户头像URL
-        this.updateAvatarUrl(res.url);
+        this.updateAvatarUrl(avatarUrl);
       } else {
         this.$message.error('头像上传失败，请重试');
       }
@@ -420,96 +513,154 @@ export default {
     
     // 上传失败
     handleAvatarError(err) {
+      this.uploading = false;
       console.error('头像上传失败:', err);
       this.$message.error('头像上传失败，请重试');
     },
     
     // 更新后端用户头像URL
-    updateAvatarUrl(avatarUrl) {
-      // 这里调用API更新用户头像
-      // 示例：
-      // this.$axios.put(`/user/updateAvatar?uid=${this.$store.state.User.uid}`, {
-      //   head_img: avatarUrl
-      // })
-      // .then(() => {
-      //   console.log('用户头像URL更新成功');
-      // })
-      // .catch(error => {
-      //   console.error('更新头像URL失败:', error);
-      // });
+    async updateAvatarUrl(avatarUrl) {
+      try {
+        const token = localStorage.getItem('token');
+        await this.$axios.put(`/user/updateAvatar?uid=${this.userInfo.uid}`, {
+          head_img: avatarUrl
+        }, {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          }
+        });
+        
+        // 更新Vuex中的用户头像（但不修改duty）
+        this.$store.commit('UPDATE_USER_INFO', {
+          head_img: avatarUrl
+        });
+        
+        this.$message.success('头像更新成功');
+      } catch (error) {
+        console.error('更新头像URL失败:', error);
+        this.$message.error('头像保存失败，请重试');
+      }
     },
     
     // 保存个人信息
-    saveUserInfo() {
-      this.$refs.userForm.validate((valid) => {
-        if (valid) {
-          this.saving = true;
-          
-          // 转换性别格式
-          const genderValue = this.userInfo.gender === '男' ? '1' : '2';
-          
-          // 准备要保存的用户信息
-          const userData = {
-            gender: genderValue,
+    async saveUserInfo() {
+      // 验证表单
+      if (!this.validateEmail() || !this.validatePhone()) {
+        this.$message.warning('请检查填写的信息');
+        return;
+      }
+      
+      this.saving = true;
+      
+      try {
+        const token = localStorage.getItem('token');
+        
+        // 准备要保存的用户信息
+        const userData = {
+          gender: this.userInfo.gender.toString(),
+          email: this.userInfo.email || '',
+          phone: this.userInfo.phone || ''
+        };
+        
+        // 根据当前用户的角色选择接口
+        let updateUrl = `/user/updateUserInfo?uid=${this.userInfo.uid}`;
+        
+        const response = await this.$axios.put(updateUrl, userData, {
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          }
+        });
+        
+        if (response.status === 200) {
+          // 更新Vuex（不修改duty字段）
+          this.$store.commit('UPDATE_USER_INFO', {
+            gender: this.userInfo.gender,
             email: this.userInfo.email,
             phone: this.userInfo.phone
-          };
-          // 实际API调用
-          this.$axios.put(`/user/updateUserInfo?uid=${this.$store.state.User.uid}`, userData, {
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${localStorage.getItem("token")}`
-            }
-          })
-            .then(() => {
-              // 更新Vuex
-              this.$store.commit('UPDATE_USER_INFO', {
-                gender: this.userInfo.gender,
-                email: this.userInfo.email,
-                phone: this.userInfo.phone
-              });
-              this.saving = false;
-            })
-            .catch(err => {
-              this.$message.error('更新失败: ' + (err.message || '未知错误'));
-              this.saving = false;
-            });
+          });
           
-          // 模拟成功
           this.$message.success('个人信息更新成功');
-          this.saving = false;
-        } else {
-          this.$message.warning('请填写正确的信息');
-          return false;
         }
-      });
+      } catch (error) {
+        console.error('更新失败:', error);
+        if (error.response?.status === 403) {
+          this.$message.error('权限不足: ' + (error.response.data?.error || ''));
+        } else if (error.response?.status === 400) {
+          this.$message.error('请求参数错误: ' + (error.response.data?.error || ''));
+        } else if (error.response?.status === 404) {
+          this.$message.error('用户不存在');
+        } else {
+          this.$message.error('更新失败: ' + (error.message || '未知错误'));
+        }
+      } finally {
+        this.saving = false;
+      }
     },
     
     // 修改密码
-    changePassword() {
-      this.$refs.passwordForm.validate((valid) => {
-        if (valid) {
-          this.passwordChanging = true;
+    async changePassword() {
+      try {
+        await this.$refs.passwordForm.validate();
+        
+        this.passwordChanging = true;
+        
+        const token = localStorage.getItem('token');
+        
+        // 准备密码数据
+        const passwordData = {
+          oldPassword: this.passwordForm.oldPassword,
+          newPassword: this.passwordForm.newPassword
+        };
+        
+        // 使用setPassword接口
+        const response = await this.$axios.post(`/user/setPassword?uid=${this.userInfo.uid}`, passwordData, {
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          }
+        });
+        
+        if (response.status === 200) {
+          this.$message.success('密码修改成功');
+          this.resetPasswordForm();
           
-          // 实际API调用
-          this.$axios.post(`/user/setPassword?uid=${this.$store.state.User.uid}`, {
-            oldPassword: this.passwordForm.oldPassword,
-            newPassword: this.passwordForm.newPassword
-          })
-          .then(() => {
-            this.$message.success('密码修改成功');
-            this.resetPasswordForm();
-            this.passwordChanging = false;
-          })
-          .catch(error => {
-            this.$message.error('修改密码失败: ' + (error.response?.data?.message || '未知错误'));
-            this.passwordChanging = false;
+          // 提示重新登录
+          this.$confirm('密码修改成功，建议重新登录以生效', '提示', {
+            confirmButtonText: '重新登录',
+            cancelButtonText: '稍后',
+            type: 'warning'
+          }).then(() => {
+            localStorage.removeItem('token');
+            this.$router.push('/login');
+          }).catch(() => {
+            // 用户选择稍后
           });
-        } else {
-          this.$message.warning('请填写正确的密码信息');
-          return false;
         }
-      });
+      } catch (error) {
+        console.error('修改密码失败:', error);
+        
+        if (error.message === '取消') {
+          return;
+        }
+        
+        if (error.response?.status === 400) {
+          this.$message.error('修改失败: ' + (error.response.data?.message || '原密码错误'));
+        } else if (error.response?.status === 401) {
+          this.$message.error('认证失败，请重新登录');
+        } else {
+          this.$message.error('修改密码失败: ' + (error.message || '未知错误'));
+        }
+      } finally {
+        this.passwordChanging = false;
+      }
+    },
+    
+    // 检查密码强度
+    checkPasswordStrength() {
+      // 这个函数会在密码输入时被调用
+      // 我们已经在计算属性中实时计算强度
     },
     
     // 重置密码表单
@@ -519,7 +670,9 @@ export default {
         newPassword: '',
         confirmPassword: ''
       };
-      this.$refs.passwordForm.clearValidate();
+      if (this.$refs.passwordForm) {
+        this.$refs.passwordForm.clearValidate();
+      }
     }
   }
 };
@@ -561,12 +714,12 @@ export default {
 
 .left-section {
   flex: 1;
-  min-width: 0; /* 防止flex元素溢出 */
+  min-width: 0;
 }
 
 .right-section {
   flex: 1;
-  min-width: 0; /* 防止flex元素溢出 */
+  min-width: 0;
 }
 
 /* 卡片样式 */
@@ -631,6 +784,13 @@ export default {
 /* 用户信息表单 */
 .user-form {
   padding-top: 10px;
+}
+
+/* 表单错误提示 */
+.field-error {
+  color: #f56c6c;
+  font-size: 12px;
+  margin-top: 5px;
 }
 
 .save-btn {

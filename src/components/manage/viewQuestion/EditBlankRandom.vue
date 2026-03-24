@@ -1386,7 +1386,7 @@ export default {
     
     // 返回列表
     handleBack() {
-      this.$confirm('确定要返回列表吗？已修改的内容将丢失。', '确认返回', {
+      this.$confirm('确定要返回列表吗？已修改且未保存的内容将丢失。', '确认返回', {
         confirmButtonText: '确定',
         cancelButtonText: '取消',
         type: 'warning'

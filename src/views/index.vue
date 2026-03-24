@@ -462,7 +462,7 @@
 
       <!-- 制作人信息 -->
       <div class="creator-info">
-        <p>随机参数课堂测评系统 v1.4</p>
+        <p>随机参数课堂测评系统 v1.5</p>
         <p>备案号：<a href="https://beian.miit.gov.cn/">赣ICP备2026004031号-1</a></p>
         <p>© 2026 黄文瑞 | 物电学院 毕业设计</p>
       </div>

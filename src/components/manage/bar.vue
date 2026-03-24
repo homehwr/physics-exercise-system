@@ -190,6 +190,7 @@ export default {
     }
   },
   mounted() {
+    console.log(this.$store.state.User.duty)
     if (!this.$store.state.User.duty || this.$store.state.User.duty==0){
       this.$message.error("您当前无权限进入管理后台！");
       this.$router.replace('/');
