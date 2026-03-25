@@ -142,7 +142,7 @@ export default {
         { title: '测试与优化', status: 'pending', statusText: '待开始' },
         { title: '正式上线', status: 'pending', statusText: '待开始' }
       ],
-      codeLines: 15432,
+      codeLines: 75432,
       devHours: 128,
     //   coffeeCups: 89
     }

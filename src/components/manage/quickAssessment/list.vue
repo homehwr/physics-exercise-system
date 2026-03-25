@@ -463,7 +463,22 @@
             </span>
           </el-space>
         </div>
+        <div class="assessment-info">
+          <h4>{{ currentAssessment?.title }}</h4>
+          <p>接入码：&nbsp; 
+            <strong style="font-size: xx-large; color: #409EFF;">{{ access_code }}</strong>
+          </p>
+        </div>
         
+        <div class="qrcode-display">
+          <div v-if="qrCodeImageUrl" class="qrcode-image-container">
+            <img :src="qrCodeImageUrl" alt="测评二维码" class="qrcode-image" style="width: 240px; height: 240px;" />
+          </div>
+          <div v-else class="qrcode-loading">
+            <i class="el-icon-loading"></i>
+            <p>生成二维码中...</p>
+          </div>
+        </div>
         <div v-if="currentAssessmentStats">
           <!-- 统计概览 -->
           <div class="stats-overview">
@@ -1319,6 +1334,8 @@ export default {
       qrcodeDialogVisible: false,
       currentQRAssessment: null,
       qrCodeImageUrl: null,
+      join_url: null,
+      access_code: null,
       
       // 轮询相关
       pollingInterval: null,
@@ -1514,8 +1531,22 @@ export default {
       
       try {
         await this.loadAssessmentStats(row.id);
-        this.statsDialogVisible = true;
+        const baseUrl = window.location.origin;
+        const join_url = `${baseUrl}/quick-exam-show?code=${row.access_code}`;
+        this.join_url = join_url;
+        this.access_code = row.access_code;
         
+        // 生成二维码
+        this.qrCodeImageUrl = await QRCode.toDataURL(join_url, {
+          width: 300,
+          margin: 2,
+          color: {
+            dark: '#000000',
+            light: '#ffffff'
+          }
+        });
+        this.statsDialogVisible = true;
+
         // 如果测评正在进行中，启动轮询
         if (row.status === 'active') {
           this.startPolling(row.id);
@@ -1783,6 +1814,8 @@ export default {
       
       const baseUrl = window.location.origin;
       const join_url = `${baseUrl}/quick-exam-show?code=${row.access_code}`;
+      this.join_url = join_url;
+      this.access_code = row.access_code;
       this.currentQRAssessment.join_url = join_url;
       
       // 生成二维码
@@ -2445,64 +2478,6 @@ export default {
   
   .qrcode-dialog {
     .qrcode-content {
-      .assessment-info {
-        text-align: center;
-        margin-bottom: 20px;
-        
-        h4 {
-          margin: 0 0 12px 0;
-          color: #303133;
-        }
-        
-        p {
-          margin: 8px 0;
-          color: #606266;
-        }
-      }
-      
-      .qrcode-display {
-        display: flex;
-        justify-content: center;
-        margin-bottom: 20px;
-        
-        .qrcode-image-container {
-          padding: 12px;
-          background: white;
-          border-radius: 8px;
-          border: 1px solid #e4e7ed;
-          
-          .qrcode-image {
-            width: 300px;
-            height: 300px;
-            object-fit: contain;
-          }
-        }
-        
-        .qrcode-loading {
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          width: 300px;
-          height: 300px;
-          background: #f5f7fa;
-          border-radius: 8px;
-          border: 1px dashed #dcdfe6;
-          color: #909399;
-          
-          i {
-            font-size: 40px;
-            margin-bottom: 12px;
-            animation: rotate 2s linear infinite;
-          }
-          
-          @keyframes rotate {
-            from { transform: rotate(0deg); }
-            to { transform: rotate(360deg); }
-          }
-        }
-      }
-      
       .join-url {
         .join-url-input {
           ::v-deep .el-input-group__append {
@@ -2520,6 +2495,63 @@ export default {
   }
 }
 
+.assessment-info {
+  text-align: center;
+  margin-bottom: 20px;
+  
+  h4 {
+    margin: 0 0 12px 0;
+    color: #303133;
+  }
+  
+  p {
+    margin: 8px 0;
+    color: #606266;
+  }
+}
+
+.qrcode-display {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 20px;
+  
+  .qrcode-image-container {
+    padding: 12px;
+    background: white;
+    border-radius: 8px;
+    border: 1px solid #e4e7ed;
+    
+    .qrcode-image {
+      width: 300px;
+      height: 300px;
+      object-fit: contain;
+    }
+  }
+  
+  .qrcode-loading {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 300px;
+    height: 300px;
+    background: #f5f7fa;
+    border-radius: 8px;
+    border: 1px dashed #dcdfe6;
+    color: #909399;
+    
+    i {
+      font-size: 40px;
+      margin-bottom: 12px;
+      animation: rotate 2s linear infinite;
+    }
+    
+    @keyframes rotate {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+  }
+}
 // 响应式设计
 @media (max-width: 768px) {
   .quick-assessment-container {
