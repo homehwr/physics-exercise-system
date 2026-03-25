@@ -28,6 +28,26 @@
       </div>
     </div>
     
+    <!-- 快速测评功能提示 -->
+    <el-alert
+      title="课堂快速测评功能"
+      type="info"
+      :closable="false"
+      show-icon
+      style="margin-bottom: 20px;"
+    >
+      <div style="display: flex; justify-content: space-between; align-items: center;">
+        <span>选择题目快速发布，学生扫码答题，实时查看答题统计</span>
+        <el-button 
+          type="primary" 
+          size="mini" 
+          @click="handleOpenQuickAssessmentList"
+        >
+          查看已发布的测评
+        </el-button>
+      </div>
+    </el-alert>
+    
     <!-- 搜索和筛选区域 -->
     <div class="search-container">
       <el-card shadow="never" class="search-card">
@@ -289,12 +309,24 @@
           
           <el-table-column
             label="操作"
-            width="220"
+            width="280"
             align="center"
             fixed="right"
           >
             <template slot-scope="scope">
               <div class="action-buttons">
+                <!-- 快速发布按钮 -->
+                <el-button
+                  type="text"
+                  size="small"
+                  style="color: #67C23A;"
+                  icon="el-icon-video-play"
+                  @click="handleQuickPublish(scope.row)"
+                  :loading="scope.row.publishLoading"
+                >
+                  快速发布
+                </el-button>
+                
                 <el-button
                   type="text"
                   size="small"
@@ -507,10 +539,111 @@
         </el-button>
       </span>
     </el-dialog>
+    
+    <!-- 快速测评发布成功对话框 -->
+    <el-dialog
+      title="快速测评发布成功"
+      :visible.sync="quickPublishDialogVisible"
+      width="600px"
+      :close-on-click-modal="false"
+      class="quick-publish-dialog"
+    >
+      <div v-loading="quickPublishLoading">
+        <el-result
+          v-if="quickPublishSuccess"
+          icon="success"
+          title="发布成功！"
+          sub-title="学生可使用以下接入码或扫描二维码加入答题"
+        >
+          <template slot="extra">
+            <div class="quick-publish-result">
+              <!-- 接入码显示 -->
+              <div class="access-code-section">
+                <h4>接入码</h4>
+                <div class="access-code-display">
+                  <span class="access-code-value">{{ currentQuickAssessment.access_code }}</span>
+                  <el-button
+                    type="text"
+                    icon="el-icon-copy-document"
+                    @click="copyAccessCode"
+                    size="small"
+                  >
+                    复制
+                  </el-button>
+                </div>
+                <p class="access-code-tip">学生可在学生端输入此6位数字接入码加入测评</p>
+              </div>
+              
+              <!-- 二维码显示 -->
+              <div class="qrcode-section">
+                <h4>二维码加入</h4>
+                <div class="qrcode-container" v-if="qrCodeUrl">
+                  <img :src="qrCodeUrl" alt="加入二维码" class="qrcode-image" />
+                </div>
+                <div v-else class="qrcode-placeholder">
+                  <i class="el-icon-picture-outline"></i>
+                  <p>生成二维码中...</p>
+                </div>
+                <p class="qrcode-tip">学生扫码可直接进入答题页面</p>
+              </div>
+              
+              <!-- 测评信息 -->
+              <div class="assessment-info">
+                <el-descriptions :column="1" size="small" border>
+                  <el-descriptions-item label="测评标题">{{ currentQuickAssessment.title }}</el-descriptions-item>
+                  <el-descriptions-item label="题目类型">随机参数填空题</el-descriptions-item>
+                  <el-descriptions-item label="发布老师">{{ currentQuickAssessment.teacher_name }}</el-descriptions-item>
+                  <el-descriptions-item label="创建时间">{{ formatDate(currentQuickAssessment.created_at) }}</el-descriptions-item>
+                </el-descriptions>
+              </div>
+              
+              <!-- 操作按钮 -->
+              <div class="action-buttons">
+                <el-button
+                  type="primary"
+                  icon="el-icon-data-analysis"
+                  @click="viewQuickAssessmentStats"
+                >
+                  查看实时统计
+                </el-button>
+                <el-button
+                  icon="el-icon-link"
+                  @click="copyJoinUrl"
+                >
+                  复制加入链接
+                </el-button>
+                <el-button
+                  @click="quickPublishDialogVisible = false"
+                >
+                  关闭
+                </el-button>
+              </div>
+            </div>
+          </template>
+        </el-result>
+        
+        <el-result
+          v-else
+          icon="error"
+          title="发布失败"
+          :sub-title="quickPublishError"
+        >
+          <template slot="extra">
+            <el-button type="primary" @click="quickPublishDialogVisible = false">关闭</el-button>
+          </template>
+        </el-result>
+      </div>
+    </el-dialog>
+    
+    <!-- 快速测评统计页面（路由跳转） -->
+    <div v-if="quickAssessmentStatsVisible" class="quick-assessment-stats-page">
+      <!-- 这里可以跳转到单独的路由页面，为了简化，这里用弹窗替代 -->
+    </div>
   </div>
 </template>
 
 <script>
+import QRCode from 'qrcode'
 
 export default {
   name: 'RandomQuestionList',
@@ -520,6 +653,7 @@ export default {
       // 加载状态
       loading: false,
       detailLoading: false,
+      quickPublishLoading: false,
       
       // 表格数据
       tableData: [],
@@ -556,7 +690,15 @@ export default {
       
       // 详情对话框
       detailDialogVisible: false,
-      currentTemplate: null
+      currentTemplate: null,
+      
+      // 快速测评相关
+      quickPublishDialogVisible: false,
+      quickPublishSuccess: false,
+      quickPublishError: '',
+      currentQuickAssessment: null,
+      qrCodeUrl: null,
+      quickAssessmentStatsVisible: false
     };
   },
   
@@ -746,7 +888,7 @@ export default {
     
     // 新建模板
     handleCreate() {
-      this.$router.push('/random-blank/create');
+      this.$router.push('/manage/create-blank-random');
     },
     
     // 删除模板
@@ -856,6 +998,137 @@ export default {
       }
       // 使用DiceBear头像服务
       return `https://api.dicebear.com/7.x/avataaars/svg?seed=${user.created_by || 'user'}`;
+    },
+    
+    // ========== 快速测评相关方法 ==========
+    
+    // 快速发布题目
+    async handleQuickPublish(row) {
+      // 设置加载状态
+      this.$set(row, 'publishLoading', true);
+      
+      try {
+        const userId = this.getUserId();
+        
+        // 1. 创建快速测评
+        const createResponse = await this.$axios.post('/quick-assessment/create', {
+          template_type: 2,  // 2表示随机参数题
+          template_id: row.id,
+          title: `${row.title} - 快速测评`
+        }, {
+          headers: {
+            'X-User-ID': userId
+          }
+        });
+        
+        if (createResponse.data && createResponse.data.id) {
+          this.currentQuickAssessment = createResponse.data;
+          this.quickPublishSuccess = true;
+          this.quickPublishError = '';
+          const baseUrl = window.location.origin;
+          const join_url = `${baseUrl}/quick-exam-show?code=${this.currentQuickAssessment.access_code}`;
+          this.currentQuickAssessment.join_url = join_url;
+          await this.generateQRCode(join_url);
+          this.quickPublishDialogVisible = true;
+          this.$message.success('快速测评发布成功！学生可以通过接入码加入答题');
+          
+        } else {
+          throw new Error('创建快速测评失败，未返回有效数据');
+        }
+        
+      } catch (error) {
+        console.error('快速发布失败:', error);
+        
+        let errorMessage = '发布失败，请重试';
+        if (error.response) {
+          if (error.response.status === 403) {
+            errorMessage = '权限不足，无法创建快速测评';
+          } else if (error.response.data && error.response.data.message) {
+            errorMessage = `发布失败: ${error.response.data.message}`;
+          }
+        }
+        
+        this.quickPublishSuccess = false;
+        this.quickPublishError = errorMessage;
+        this.quickPublishDialogVisible = true;
+        this.$message.error(errorMessage);
+        
+      } finally {
+        this.$set(row, 'publishLoading', false);
+      }
+    },
+    
+    // 生成二维码
+    async generateQRCode(url) {
+      try {
+        this.qrCodeUrl = await QRCode.toDataURL(url, {
+          width: 200,
+          margin: 2,
+          color: {
+            dark: '#000000',
+            light: '#ffffff'
+          }
+        });
+      } catch (error) {
+        console.error('生成二维码失败:', error);
+        this.qrCodeUrl = null;
+      }
+    },
+    
+    // 复制接入码
+    copyAccessCode() {
+      if (this.currentQuickAssessment && this.currentQuickAssessment.access_code) {
+        navigator.clipboard.writeText(this.currentQuickAssessment.access_code)
+          .then(() => {
+            this.$message.success('接入码已复制到剪贴板');
+          })
+          .catch(err => {
+            console.error('复制失败:', err);
+            this.$message.error('复制失败，请手动复制');
+          });
+      }
+    },
+    
+    // 复制加入链接
+    copyJoinUrl() {
+      if (this.currentQuickAssessment && this.currentQuickAssessment.join_url) {
+        navigator.clipboard.writeText(this.currentQuickAssessment.join_url)
+          .then(() => {
+            this.$message.success('加入链接已复制到剪贴板');
+          })
+          .catch(err => {
+            console.error('复制失败:', err);
+            this.$message.error('复制失败，请手动复制');
+          });
+      } else {
+        this.$message.warning('暂无加入链接');
+      }
+    },
+    
+    // 查看实时统计
+    viewQuickAssessmentStats() {
+      if (this.currentQuickAssessment && this.currentQuickAssessment.id) {
+        // 跳转到快速测评统计页面
+        this.$router.push({
+          path: '/manage/quick-assessment-list',
+          query: { id: this.currentQuickAssessment.id }
+        });
+        this.quickPublishDialogVisible = false;
+      } else {
+        this.$message.error('无法查看统计，测评ID不存在');
+      }
+    },
+    
+    // 查看已发布的测评列表
+    handleOpenQuickAssessmentList() {
+      this.$router.push('/manage/quick-assessment-list');
+    },
+    
+    // 关闭快速测评对话框时的清理
+    closeQuickPublishDialog() {
+      this.quickPublishDialogVisible = false;
+      this.currentQuickAssessment = null;
+      this.qrCodeUrl = null;
     }
   }
 };
@@ -1108,6 +1381,11 @@ export default {
           display: flex;
           justify-content: center;
           gap: 8px;
+          
+          .el-button--text {
+            padding: 5px 0;
+            min-height: 0;
+          }
         }
       }
       
@@ -1232,6 +1510,111 @@ export default {
       padding: 40px 0;
     }
   }
+  
+  .quick-publish-dialog {
+    .quick-publish-result {
+      .access-code-section {
+        margin-bottom: 24px;
+        text-align: center;
+        
+        h4 {
+          margin: 0 0 12px 0;
+          color: #303133;
+          font-size: 16px;
+        }
+        
+        .access-code-display {
+          display: inline-flex;
+          align-items: center;
+          background: #f5f7fa;
+          padding: 12px 20px;
+          border-radius: 8px;
+          border: 1px solid #e4e7ed;
+          margin-bottom: 8px;
+          
+          .access-code-value {
+            font-size: 28px;
+            font-weight: bold;
+            color: #409EFF;
+            letter-spacing: 2px;
+            margin-right: 12px;
+            font-family: 'Courier New', monospace;
+          }
+        }
+        
+        .access-code-tip {
+          margin: 0;
+          color: #909399;
+          font-size: 12px;
+        }
+      }
+      
+      .qrcode-section {
+        margin-bottom: 24px;
+        text-align: center;
+        
+        h4 {
+          margin: 0 0 12px 0;
+          color: #303133;
+          font-size: 16px;
+        }
+        
+        .qrcode-container {
+          display: inline-block;
+          padding: 12px;
+          background: white;
+          border-radius: 8px;
+          border: 1px solid #e4e7ed;
+          margin-bottom: 8px;
+          
+          .qrcode-image {
+            width: 200px;
+            height: 200px;
+            object-fit: contain;
+          }
+        }
+        
+        .qrcode-placeholder {
+          display: inline-flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          width: 200px;
+          height: 200px;
+          background: #f5f7fa;
+          border-radius: 8px;
+          border: 1px dashed #dcdfe6;
+          color: #909399;
+          
+          i {
+            font-size: 40px;
+            margin-bottom: 8px;
+          }
+        }
+        
+        .qrcode-tip {
+          margin: 0;
+          color: #909399;
+          font-size: 12px;
+        }
+      }
+      
+      .assessment-info {
+        margin-bottom: 24px;
+        
+        ::v-deep .el-descriptions__label {
+          width: 100px;
+        }
+      }
+      
+      .action-buttons {
+        display: flex;
+        justify-content: center;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+    }
+  }
 }
 
 // 响应式设计
@@ -1295,6 +1678,20 @@ export default {
       
       ::v-deep .el-table__body-wrapper {
         min-height: 300px;
+      }
+    }
+    
+    .quick-publish-dialog {
+      .quick-publish-result {
+        .action-buttons {
+          flex-direction: column;
+          align-items: stretch;
+          
+          .el-button {
+            width: 100%;
+            margin-bottom: 8px;
+          }
+        }
       }
     }
   }

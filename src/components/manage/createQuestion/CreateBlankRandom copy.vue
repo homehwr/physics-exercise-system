@@ -399,7 +399,7 @@
                       <div class="preview-label">答案预览：</div>
                       <div class="preview-content">
                         <span v-if="answerResults[index]" class="answer-value">{{ answerResults[index] }}</span>
-                        <span v-else class="answer-error">公式计算错误或未填写完整，请检查公式语法或填写完全</span>
+                        <span v-else class="answer-error">公式计算错误或未填写完整，请检查公式语法或所有空均填写完全</span>
                       </div>
                     </div>
                   </div>

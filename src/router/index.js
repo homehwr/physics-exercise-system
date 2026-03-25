@@ -121,6 +121,11 @@ const routes = [
         path: "exam-detail",
         component: () => import(/* webpackChunkName: "manage" */ "../components/manage/ExamDetail.vue")
       },
+      {
+        path: "quick-assessment-list",
+        component: () => import(/* webpackChunkName: "manage" */ "../components/manage/quickAssessment/list.vue"),
+        meta: { title: '快速测评管理' }
+      }
     ]
   },
   {
@@ -147,6 +152,16 @@ const routes = [
     path: '/exam-result-detail',
     name: 'exam-result-detail',
     component: () => import(/* webpackChunkName: "student-exam" */ '../views/student/ExamResultDetail.vue') 
+  },
+  {
+    path: '/quick-exam-show',
+    name: 'quick-exam-show',
+    component: () => import(/* webpackChunkName: "student-exam" */ '../views/student/QuickExamShow.vue') 
+  },
+  {
+    path: '/making',
+    name: 'making',
+    component: () => import(/* webpackChunkName: "making" */ '../views/making.vue') 
   },
   {
     path: '/optics',

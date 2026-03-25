@@ -75,6 +75,7 @@
             </template>
             <el-menu-item index="/manage/view-blank-random">随机参数填空题列表</el-menu-item>
             <el-menu-item index="/manage/view-blank-normal">常规填空题列表</el-menu-item>
+            <el-menu-item index="/manage/quick-assessment-list">快速测评管理</el-menu-item>
             <!-- <el-menu-item index="/manage/create-template">新增题库</el-menu-item> -->
           </el-submenu>
 

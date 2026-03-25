@@ -26,8 +26,8 @@ const testUrl = 'http://localhost:8000';
 // const web = 'http://42.194.183.221:90/api';
 const web = 'https://gnnuhwr.cloud/api';
 
-const trueUrl = testUrl;
-// const trueUrl = web;
+// const trueUrl = testUrl;
+const trueUrl = web;
 
 export default trueUrl;
 

@@ -13,7 +13,7 @@
         </div>
         <div class="header-content">
           <div class="app-info">
-            <h1 class="app-name">随机参数课堂测评系统</h1>
+            <h1 class="app-name">随机参数测评系统</h1>
             <p class="app-subtitle">个性化参数 独立解题</p>
           </div>
           <div>
@@ -110,13 +110,101 @@
               <span class="today-value">{{ systemStats.today_stats.today_completed_exams || 0 }}</span>
             </div>
             <div class="today-item">
-              <span class="today-label">今日完成</span>
+              <span class="today-label">有活动考试</span>
               <span class="today-value">{{ systemStats.today_stats.today_active_exams || 0 }}</span>
+            </div>
+          </div>
+
+          <!-- 新增：今日快速测评数据 -->
+          <div class="today-quick-stats" v-if="systemStats.today_stats">
+            <div class="today-quick-title">今日快速测评</div>
+            <div class="today-quick-grid">
+              <div class="today-quick-item">
+                <span class="today-quick-label">创建数量</span>
+                <span class="today-quick-value">{{ systemStats.today_stats.today_quick_assessments || 0 }}</span>
+              </div>
+              <div class="today-quick-item">
+                <span class="today-quick-label">参与人次</span>
+                <span class="today-quick-value">{{ systemStats.today_stats.today_quick_participations || 0 }}</span>
+              </div>
+            </div>
+          </div>
+          
+          <!-- 快速测评统计 -->
+          <div class="quick-stats-section" v-if="systemStats.quick_assessment_stats">
+            <h4 class="quick-stats-title">快速测评统计</h4>
+            <div class="quick-stats-grid">
+              <div class="quick-stat-item">
+                <div class="quick-stat-icon">
+                  <van-icon name="flame-o" color="#E6A23C" size="16px" />
+                </div>
+                <div class="quick-stat-info">
+                  <div class="quick-stat-value">{{ systemStats.quick_assessment_stats.total_assessments || 0 }}</div>
+                  <div class="quick-stat-label">总测评数</div>
+                </div>
+              </div>
+              <div class="quick-stat-item">
+                <div class="quick-stat-icon">
+                  <van-icon name="play-circle-o" color="#67C23A" size="16px" />
+                </div>
+                <div class="quick-stat-info">
+                  <div class="quick-stat-value">{{ systemStats.quick_assessment_stats.active_assessments || 0 }}</div>
+                  <div class="quick-stat-label">进行中</div>
+                </div>
+              </div>
+              <div class="quick-stat-item">
+                <div class="quick-stat-icon">
+                  <van-icon name="checked" color="#909399" size="16px" />
+                </div>
+                <div class="quick-stat-info">
+                  <div class="quick-stat-value">{{ systemStats.quick_assessment_stats.ended_assessments || 0 }}</div>
+                  <div class="quick-stat-label">已结束</div>
+                </div>
+              </div>
+            </div>
+            <div class="quick-participation">
+              <div class="participation-item">
+                <van-icon name="user-circle-o" size="12px" color="#3498db" />
+                <span class="participation-text">参与人次：{{ systemStats.quick_assessment_stats.total_participations || 0 }}</span>
+              </div>
+              <div class="participation-item">
+                <van-icon name="edit" size="12px" color="#2ecc71" />
+                <span class="participation-text">提交人次：{{ systemStats.quick_assessment_stats.submitted_participations || 0 }}</span>
+              </div>
             </div>
           </div>
         </div>
       </div>
-
+        
+      <!-- 快速操作卡片 -->
+      <div class="action-card">
+        <van-grid :border="false" :column-num="4">
+          <van-grid-item @click="startNewExam">
+            <div class="action-icon exam">
+              <van-icon name="edit" size="24px" />
+            </div>
+            <span class="action-text">扫码答题</span>
+          </van-grid-item>
+          <van-grid-item @click="viewQuickAssessment">
+            <div class="action-icon quick">
+              <van-icon name="notes-o" size="24px" />
+            </div>
+            <span class="action-text">快速测评</span>
+          </van-grid-item>
+          <van-grid-item @click="viewAnalysis">
+            <div class="action-icon analysis">
+              <van-icon name="chart-trending-o" size="24px" />
+            </div>
+            <span class="action-text">学情分析</span>
+          </van-grid-item>
+          <van-grid-item @click="viewRanking">
+            <div class="action-icon ranking">
+              <van-icon name="medal-o" size="24px" />
+            </div>
+            <span class="action-text">成绩排行</span>
+          </van-grid-item>
+        </van-grid>
+      </div>
       <!-- 登录后的学生功能 -->
       <div v-if="isLoggedIn && userInfo.duty == 0">
         <!-- 今日学习情况卡片 -->
@@ -149,8 +237,8 @@
                   <van-icon name="checked" size="16px" color="#2ecc71" />
                 </div>
                 <div class="stat-info">
-                  <div class="stat-value">{{ dailyStats.answer_summary?.correct_answers || 0 }}</div>
-                  <div class="stat-label">正确题数</div>
+                  <div class="stat-value">{{ dailyStats.answer_summary?.correct_blanks || 0 }}</div>
+                  <div class="stat-label">正确空数</div>
                 </div>
               </div>
               
@@ -159,8 +247,8 @@
                   <van-icon name="close" size="16px" color="#e74c3c" />
                 </div>
                 <div class="stat-info">
-                  <div class="stat-value">{{ dailyStats.answer_summary?.incorrect_answers || 0 }}</div>
-                  <div class="stat-label">错误题数</div>
+                  <div class="stat-value">{{ (dailyStats.answer_summary?.total_blanks || 0) - (dailyStats.answer_summary?.correct_blanks || 0) }}</div>
+                  <div class="stat-label">错误空数</div>
                 </div>
               </div>
               
@@ -179,13 +267,70 @@
                   <van-icon name="chart-trending-o" size="16px" color="#3498db" />
                 </div>
                 <div class="stat-info">
-                  <div class="stat-value">{{ dailyStats.answer_summary?.accuracy_rate || 0 }}%</div>
+                  <div class="stat-value">{{ dailyStats.answer_summary?.overall_accuracy_rate?.toFixed(1) || 0 }}%</div>
                   <div class="stat-label">正确率</div>
                 </div>
               </div>
             </div>
           </div>
-          
+          <!-- 今日活动统计 -->
+          <div class="activity-stats" v-if="dailyStats.learning_summary && dailyStats.answer_summary">
+            <h4 class="activity-title">今日活动详情</h4>
+            <div class="activity-grid">
+              <div class="activity-item">
+                <div class="activity-icon exam">
+                  <van-icon name="description" color="#3498db" size="16px" />
+                </div>
+                <div class="activity-info">
+                  <div class="activity-value">{{ dailyStats.learning_summary.today_exams || 0 }}/{{ dailyStats.learning_summary.completed_exams || 0 }}</div>
+                  <div class="activity-label">考试(完成/总数)</div>
+                </div>
+              </div>
+              <div class="activity-item">
+                <div class="activity-icon quick">
+                  <van-icon name="flame-o" color="#E6A23C" size="16px" />
+                </div>
+                <div class="activity-info">
+                  <div class="activity-value">{{ dailyStats.learning_summary.today_quick_assessments || 0 }}/{{ dailyStats.learning_summary.completed_quick_assessments || 0 }}</div>
+                  <div class="activity-label">快速测评(完成/总数)</div>
+                </div>
+              </div>
+              <div class="activity-item">
+                <div class="activity-icon exam-rate">
+                  <van-icon name="chart-trending-o" color="#67C23A" size="16px" />
+                </div>
+                <div class="activity-info">
+                  <div class="activity-value">{{ dailyStats.answer_summary?.exam_accuracy_rate?.toFixed(1) || 0 }}%</div>
+                  <div class="activity-label">考试正确率</div>
+                </div>
+              </div>
+              <div class="activity-item">
+                <div class="activity-icon quick-rate">
+                  <van-icon name="chart-trending-o" color="#E6A23C" size="16px" />
+                </div>
+                <div class="activity-info">
+                  <div class="activity-value">{{ dailyStats.answer_summary?.quick_accuracy_rate?.toFixed(1) || 0 }}%</div>
+                  <div class="activity-label">快速测评正确率</div>
+                </div>
+              </div>
+            </div>
+            
+            <!-- 新增：空白统计详情 -->
+            <div class="blank-details" v-if="dailyStats.answer_summary">
+              <div class="blank-stat-row">
+                <span class="blank-stat-label">考试正确空数：</span>
+                <span class="blank-stat-value">{{ dailyStats.answer_summary.exam_correct_answers || 0 }}</span>
+              </div>
+              <div class="blank-stat-row">
+                <span class="blank-stat-label">快速测评正确空数：</span>
+                <span class="blank-stat-value">{{ dailyStats.answer_summary.quick_correct_blanks || 0 }}</span>
+              </div>
+              <div class="blank-stat-row">
+                <span class="blank-stat-label">总空白数：</span>
+                <span class="blank-stat-value">{{ dailyStats.answer_summary.total_blanks || 0 }}</span>
+              </div>
+            </div>
+          </div>
           <!-- 知识点摘要 -->
           <div class="knowledge-summary" v-if="dailyStats.knowledge_summary && dailyStats.knowledge_summary.length > 0">
             <h4>知识点掌握</h4>
@@ -274,36 +419,6 @@
               </div>
             </div>
           </div>
-        </div>
-        
-        <!-- 快速操作卡片 -->
-        <div class="action-card">
-          <van-grid :border="false" :column-num="4">
-            <van-grid-item @click="startNewExam">
-              <div class="action-icon exam">
-                <van-icon name="edit" size="24px" />
-              </div>
-              <span class="action-text">扫码答题</span>
-            </van-grid-item>
-            <van-grid-item @click="viewHistory">
-              <div class="action-icon history">
-                <van-icon name="notes-o" size="24px" />
-              </div>
-              <span class="action-text">答题记录</span>
-            </van-grid-item>
-            <van-grid-item @click="viewAnalysis">
-              <div class="action-icon analysis">
-                <van-icon name="chart-trending-o" size="24px" />
-              </div>
-              <span class="action-text">学情分析</span>
-            </van-grid-item>
-            <van-grid-item @click="viewRanking">
-              <div class="action-icon ranking">
-                <van-icon name="medal-o" size="24px" />
-              </div>
-              <span class="action-text">成绩排行</span>
-            </van-grid-item>
-          </van-grid>
         </div>
         
         <!-- 最近试卷列表 -->
@@ -401,23 +516,27 @@
             <van-icon name="bulb-o" size="35px" color="#3498db" />
             <h3 style="margin-top: 5px;"> &nbsp; 欢迎使用随机参数课堂测评系统</h3>
           </div>
+          <!-- 在未登录引导内容中，更新描述 -->
           <div class="guide-content" style="margin-top: 10px;">
             <p>个性化参数设置，每位同学题目不同</p>
+            <p>快速测评，即时练习，快速掌握知识点</p>
             <p>实时成绩分析，精准掌握学习情况</p>
             <p>知识点追踪，针对性强化训练</p>
           </div>
+
+          <!-- 在未登录引导内容中，更新功能项 -->
           <div class="guide-features">
             <div class="feature-item">
               <van-icon name="setting-o" color="#2ecc71" />
               <span>个性化参数</span>
             </div>
             <div class="feature-item">
-              <van-icon name="chart-trending-o" color="#3498db" />
-              <span>学情分析</span>
+              <van-icon name="flame-o" color="#E6A23C" />
+              <span>快速测评</span>
             </div>
             <div class="feature-item">
-              <van-icon name="medal-o" color="#f39c12" />
-              <span>成绩排名</span>
+              <van-icon name="chart-trending-o" color="#3498db" />
+              <span>学情分析</span>
             </div>
             <div class="feature-item">
               <van-icon name="replay" color="#9b59b6" />
@@ -462,7 +581,7 @@
 
       <!-- 制作人信息 -->
       <div class="creator-info">
-        <p>随机参数课堂测评系统 v1.5</p>
+        <p>随机参数课堂测评系统 v1.6</p>
         <p>备案号：<a href="https://beian.miit.gov.cn/">赣ICP备2026004031号-1</a></p>
         <p>© 2026 黄文瑞 | 物电学院 毕业设计</p>
       </div>
@@ -562,9 +681,11 @@ export default {
         total_questions: 0,
         total_exam_records: 0,
         today_stats: {
-          today_exams: 0,
-          today_completed: 0
-        }
+          today_scheduled_exams: 0,
+          today_completed_exams: 0,
+          today_active_exams: 0
+        },
+        quick_assessment_stats: null
       },
       
       // 学生每日学习数据
@@ -583,12 +704,18 @@ export default {
     };
   },
   computed: {
-    // 计算今日学习进度
     dailyProgress() {
       if (!this.dailyStats.learning_summary) return 0;
+      
       const todayExams = this.dailyStats.learning_summary.today_exams || 0;
       const completedExams = this.dailyStats.learning_summary.completed_exams || 0;
-      return todayExams > 0 ? Math.round((completedExams / todayExams) * 100) : 0;
+      const todayQuick = this.dailyStats.learning_summary.today_quick_assessments || 0;
+      const completedQuick = this.dailyStats.learning_summary.completed_quick_assessments || 0;
+      
+      const totalActivities = todayExams + todayQuick;
+      const completedActivities = completedExams + completedQuick;
+      
+      return totalActivities > 0 ? Math.round((completedActivities / totalActivities) * 100) : 0;
     }
   },
   mounted() {
@@ -658,8 +785,15 @@ export default {
         const response = await this.$axios.get('/statistics/system-overview');
         
         if (response.data.success) {
-          this.systemStats = response.data.data.core_stats;
-          this.systemStats.today_stats = response.data.data.today_stats;
+          const data = response.data.data;
+          this.systemStats = {
+            total_exams: data.core_stats.total_exams,
+            total_students: data.core_stats.total_students,
+            total_questions: data.core_stats.total_questions,
+            total_exam_records: data.core_stats.total_exam_records,
+            today_stats: data.today_stats,
+            quick_assessment_stats: data.quick_assessment_stats
+          };
         } else {
           Toast(response.data.message || '获取系统概况失败');
         }
@@ -744,20 +878,24 @@ export default {
       this.$router.push('/scan');
     },
     
-    viewHistory() {
-      this.$router.push('/exam/history');
+    // 新增：跳转到快速测评页面
+    viewQuickAssessment() {
+      this.$router.push('/quick-exam-show');
     },
     
     viewAnalysis() {
-      this.$router.push('/analysis');
+      // this.$router.push('/analysis');
+      this.$router.push('/making');
     },
     
     viewRanking() {
-      this.$router.push('/ranking');
+      // this.$router.push('/ranking');
+      this.$router.push('/making');
     },
     
     viewAllExams() {
-      this.$router.push('/exam/list');
+      // this.$router.push('/exam/list');
+      this.$router.push('/making');
     },
     
     continueActiveExam() {
@@ -2011,5 +2149,291 @@ export default {
     margin-right: 0;
     margin-bottom: 4px;
   }
+}
+
+/* 快速测评统计样式 */
+.quick-stats-section {
+  margin-top: 20px;
+  padding: 12px;
+  background: linear-gradient(135deg, rgba(230, 162, 60, 0.1) 0%, rgba(243, 156, 18, 0.1) 100%);
+  border-radius: 12px;
+  border: 1px solid rgba(230, 162, 60, 0.2);
+}
+
+.quick-stats-title {
+  margin: 0 0 12px 0;
+  font-size: 14px;
+  color: #E6A23C;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+}
+
+.quick-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.quick-stat-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 8px;
+  background: rgba(255, 255, 255, 0.7);
+  border-radius: 8px;
+  border: 1px solid rgba(230, 162, 60, 0.3);
+}
+
+.quick-stat-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 5px;
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.quick-stat-value {
+  font-size: 16px;
+  font-weight: bold;
+  color: #E6A23C;
+  margin-bottom: 2px;
+}
+
+.quick-stat-label {
+  font-size: 10px;
+  color: #E6A23C;
+  opacity: 0.8;
+}
+
+/* 今日活动统计样式 */
+.activity-stats {
+  margin: 20px 0;
+  padding: 12px;
+  background: #f8f9fa;
+  border-radius: 12px;
+  border: 1px solid #e0e0e0;
+}
+
+.activity-title {
+  margin: 0 0 12px 0;
+  font-size: 14px;
+  color: #2c3e50;
+  font-weight: 600;
+}
+
+.activity-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.activity-item {
+  display: flex;
+  align-items: center;
+  padding: 8px 12px;
+  background: white;
+  border-radius: 8px;
+  border: 1px solid #e0e0e0;
+}
+
+.activity-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 8px;
+  flex-shrink: 0;
+}
+
+.activity-icon.exam {
+  background: rgba(52, 152, 219, 0.1);
+  color: #3498db;
+}
+
+.activity-icon.quick {
+  background: rgba(230, 162, 60, 0.1);
+  color: #E6A23C;
+}
+
+.activity-icon.exam-rate {
+  background: rgba(103, 194, 58, 0.1);
+  color: #67C23A;
+}
+
+.activity-icon.quick-rate {
+  background: rgba(230, 162, 60, 0.1);
+  color: #E6A23C;
+}
+
+.activity-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.activity-value {
+  font-size: 16px;
+  font-weight: bold;
+  color: #2c3e50;
+  margin-bottom: 2px;
+  line-height: 1.2;
+}
+
+.activity-label {
+  font-size: 11px;
+  color: #7f8c8d;
+  line-height: 1.2;
+}
+
+/* 快速操作卡片新增图标样式 */
+.action-icon.quick {
+  background: rgba(230, 162, 60, 0.1);
+  color: #E6A23C;
+}
+
+/* 响应式调整 */
+@media (max-width: 480px) {
+  .quick-stats-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  
+  .activity-grid {
+    grid-template-columns: 1fr;
+  }
+  
+  .quick-stat-value {
+    font-size: 14px;
+  }
+  
+  .activity-value {
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 360px) {
+  .quick-stats-grid {
+    grid-template-columns: 1fr;
+  }
+  
+  .quick-stat-item {
+    flex-direction: row;
+    text-align: left;
+  }
+  
+  .quick-stat-icon {
+    margin-right: 8px;
+    margin-bottom: 0;
+  }
+}
+
+/* 空白统计详情样式 */
+.blank-details {
+  margin-top: 12px;
+  padding: 10px;
+  background: rgba(255, 255, 255, 0.7);
+  border-radius: 8px;
+  border: 1px solid rgba(52, 152, 219, 0.2);
+}
+
+.blank-stat-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+  font-size: 12px;
+}
+
+.blank-stat-row:last-child {
+  margin-bottom: 0;
+}
+
+.blank-stat-label {
+  color: #5d6d7e;
+  flex: 1;
+}
+
+.blank-stat-value {
+  font-weight: 600;
+  color: #3498db;
+  min-width: 40px;
+  text-align: right;
+}
+
+/* 响应式调整 */
+@media (max-width: 480px) {
+  .blank-details {
+    padding: 8px;
+  }
+  
+  .blank-stat-row {
+    font-size: 11px;
+  }
+}
+/* 今日快速测评数据样式 */
+.today-quick-stats {
+  margin-top: 12px;
+  padding: 10px;
+  background: linear-gradient(135deg, rgba(230, 162, 60, 0.1) 0%, rgba(243, 156, 18, 0.1) 100%);
+  border-radius: 12px;
+  border: 1px solid rgba(230, 162, 60, 0.2);
+}
+
+.today-quick-title {
+  font-size: 12px;
+  color: #E6A23C;
+  font-weight: 600;
+  margin-bottom: 8px;
+  text-align: center;
+}
+
+.today-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.today-quick-item {
+  text-align: center;
+}
+
+.today-quick-label {
+  display: block;
+  font-size: 10px;
+  color: #E6A23C;
+  opacity: 0.8;
+  margin-bottom: 4px;
+}
+
+.today-quick-value {
+  display: block;
+  font-size: 16px;
+  font-weight: bold;
+  color: #E6A23C;
+}
+
+/* 快速测评参与人次样式 */
+.quick-participation {
+  display: flex;
+  justify-content: space-around;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(230, 162, 60, 0.2);
+}
+
+.participation-item {
+  display: flex;
+  align-items: center;
+  font-size: 11px;
+  color: #5d6d7e;
+}
+
+.participation-item .van-icon {
+  margin-right: 4px;
 }
 </style>
