@@ -585,7 +585,9 @@
 
       <!-- 制作人信息 -->
       <div class="creator-info">
-        <p>随机参数课堂测评系统 v1.6</p>
+        <p>随机参数课堂测评系统 v1.7 &nbsp; 
+          <el-link type="primary" href="https://gnnuhwr.cloud/media/image/%E9%9A%8F%E6%9C%BA%E5%8F%82%E6%95%B0%E8%AF%BE%E5%A0%82%E6%B5%8B%E8%AF%84%E7%B3%BB%E7%BB%9FV1.7%E7%94%A8%E6%88%B7%E8%AF%B4%E6%98%8E%E4%B9%A6.pdf">使用说明</el-link>
+        </p>
         <p>备案号：<a href="https://beian.miit.gov.cn/">赣ICP备2026004031号-1</a></p>
         <p>© 2026 黄文瑞 | 物电学院 毕业设计</p>
       </div>
@@ -1205,6 +1207,7 @@ export default {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
   position: relative;
   z-index: 5;
+  display: grid;
 }
 
 .user-info {

@@ -29,6 +29,7 @@
             </span>
             <el-dropdown-menu slot="dropdown">
               <el-dropdown-item command="profile">个人中心</el-dropdown-item>
+              <el-dropdown-item command="intro">使用说明</el-dropdown-item>
               <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
             </el-dropdown-menu>
           </el-dropdown>
@@ -161,6 +162,8 @@ export default {
         this.logout();
       } else if (command === 'profile' && !this.$route.fullPath.endsWith('/adminProfile')) {
         this.$router.push('/manage/adminProfile');
+      } else if (command === 'intro'){
+        window.open('https://gnnuhwr.cloud/media/image/%E9%9A%8F%E6%9C%BA%E5%8F%82%E6%95%B0%E8%AF%BE%E5%A0%82%E6%B5%8B%E8%AF%84%E7%B3%BB%E7%BB%9FV1.7%E7%94%A8%E6%88%B7%E8%AF%B4%E6%98%8E%E4%B9%A6.pdf', '_blank');
       }
     },
     logout() {

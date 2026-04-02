@@ -38,7 +38,6 @@
           </div>
         </template>
       </van-nav-bar>
-      <!-- 进度条已移除 -->
     </div>
 
     <!-- 加载状态 -->
@@ -63,8 +62,6 @@
           clearable
           :rules="[{ required: true, message: '请输入接入码' }]"
           class="access-code-input"
-          id="access-code"
-          name="access-code"
         >
           <template #left-icon>
             <van-icon name="label" color="#3498db" />
@@ -148,6 +145,12 @@
             <van-icon name="clock-o" size="12px" />
             <span>加入时间: {{ formatTime(currentQuestion.created_at) }}</span>
           </div>
+          <!-- 切屏监控状态 -->
+          <div class="info-item">
+            <van-icon name="shield-o" :color="isMonitoring ? '#2ecc71' : '#e74c3c'" size="12px" />
+            <span>监控状态: {{ isMonitoring ? '开启' : '关闭' }}</span>
+            <span class="switch-count">切屏: {{ switchCount }}次</span>
+          </div>
         </div>
 
         <!-- 题目内容（包含LaTeX公式） -->
@@ -166,6 +169,7 @@
           <div class="parameters-header">
             <van-icon name="setting-o" color="#3498db" size="14px" />
             <span>您的题目参数</span>
+            <van-tag v-if="paramsChanged" type="warning" size="mini" class="new-params-tag">新参数</van-tag>
           </div>
           <div class="parameters-grid">
             <div 
@@ -198,8 +202,6 @@
                 @input="onAnswerInput"
                 :class="{ 'answer-input-active': currentAnswers[0] }"
                 :disabled="assessmentStatus === 'submitted' || assessmentStatus === 'ended'"
-                id="answer-0"
-                name="answer-0"
               >
                 <template #left-icon>
                   <span class="blank-label">答案</span>
@@ -222,8 +224,6 @@
                   @input="onAnswerInput"
                   :class="{ 'answer-input-active': currentAnswers[index] }"
                   :disabled="assessmentStatus === 'submitted' || assessmentStatus === 'ended'"
-                  :id="'answer-' + index"
-                  :name="'answer-' + index"
                 >
                   <template #left-icon>
                     <span class="blank-label">空{{ index + 1 }}</span>
@@ -248,7 +248,7 @@
       <!-- 底部操作按钮 -->
       <div class="action-buttons">
         <!-- 保存答案按钮 -->
-        <van-button 
+        <!-- <van-button 
           round 
           type="default" 
           size="large"
@@ -259,7 +259,7 @@
         >
           <van-icon name="checked" />
           保存答案
-        </van-button>
+        </van-button> -->
         
         <!-- 提交按钮 -->
         <van-button 
@@ -385,7 +385,8 @@ import {
   Dialog,
   Toast,
   Image,
-  ImagePreview   // 导入 ImagePreview 函数
+  ImagePreview,
+  Notify
 } from 'vant';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
@@ -399,10 +400,21 @@ export default {
     [Button.name]: Button,
     [Loading.name]: Loading,
     [Field.name]: Field,
-    [Image.name]: Image
+    [Image.name]: Image,
+    [Notify.name]: Notify
   },
   data() {
     return {
+      // 切屏监控相关
+      isMonitoring: true,
+      switchCount: 0,
+      paramsChanged: false,
+      lastSwitchTime: 0,
+      switchDebounceTime: 2000, // 2秒内不重复计数
+      visibilityChange: null,
+      hidden: null,
+      lastFocusCheck: 0, 
+      
       // 加载状态
       loading: false,
       joining: false,
@@ -431,6 +443,7 @@ export default {
       pollingInterval: null,
       pollingEnabled: true,
       pollingIntervalTime: 8000, // 8秒轮询一次
+      pollingTimeout: 30000, // 轮询超时时间
       
       // 保存状态
       savingStatus: null,
@@ -439,7 +452,7 @@ export default {
       
       // 样式相关
       contentStyle: {
-        paddingTop: '70px'  // 移除进度条后顶部高度减小
+        paddingTop: '70px'
       }
     };
   },
@@ -468,7 +481,6 @@ export default {
       // 渲染题目内容（包含填空标记和LaTeX）
       return this.renderQuestionContent(content);
     },
-    
   },
   mounted() {
     // 尝试从路由获取接入码
@@ -477,19 +489,223 @@ export default {
       this.accessCode = accessCode;
       this.joinAssessment();
     }
+    
+    // 初始化切屏监控
+    this.initSwitchMonitoring();
   },
   beforeDestroy() {
     this.stopPolling();
-    document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+    this.stopSwitchMonitoring();
   },
   methods: {
+    // 初始化切屏监控
+    initSwitchMonitoring() {
+      // 检测浏览器支持的页面可见性API
+      if (typeof document.hidden !== "undefined") {
+        this.hidden = "hidden";
+        this.visibilityChange = "visibilitychange";
+      } else if (typeof document.msHidden !== "undefined") {
+        this.hidden = "msHidden";
+        this.visibilityChange = "msvisibilitychange";
+      } else if (typeof document.webkitHidden !== "undefined") {
+        this.hidden = "webkitHidden";
+        this.visibilityChange = "webkitvisibilitychange";
+      }
+      
+      if (this.visibilityChange) {
+        document.addEventListener(this.visibilityChange, this.handleVisibilityChange);
+      }
+      
+      // 监听窗口焦点变化（备用方案）
+      window.addEventListener('blur', this.handleWindowBlur);
+      window.addEventListener('focus', this.handleWindowFocus);
+      
+      // 监听页面离开
+      window.addEventListener('beforeunload', this.handleBeforeUnload);
+      window.addEventListener('pagehide', this.handlePageHide);
+    },
+    
+    // 停止切屏监控
+    stopSwitchMonitoring() {
+      if (this.visibilityChange) {
+        document.removeEventListener(this.visibilityChange, this.handleVisibilityChange);
+      }
+      window.removeEventListener('blur', this.handleWindowBlur);
+      window.removeEventListener('focus', this.handleWindowFocus);
+      window.removeEventListener('beforeunload', this.handleBeforeUnload);
+      window.removeEventListener('pagehide', this.handlePageHide);
+    },
+    
+    // 页面可见性变化处理
     handleVisibilityChange() {
-      if (document.hidden) {
-        this.stopPolling();
-      } else {
-        this.startPolling();
+      if (this.isMonitoring && this.assessmentJoined && !this.showResult) {
+        if (document[this.hidden]) {
+          this.recordSwitch();
+        } else {
+          // 页面重新获得焦点时的处理
+          this.handlePageFocus();
+        }
       }
     },
+    
+    // 窗口失焦处理
+    handleWindowBlur() {
+      if (this.isMonitoring && this.assessmentJoined && !this.showResult && !document[this.hidden]) {
+        this.recordSwitch();
+      }
+    },
+    
+    // 窗口获得焦点处理
+    handleWindowFocus() {
+      // 页面重新获得焦点
+      this.handlePageFocus();
+    },
+    
+    // 页面离开警告
+    handleBeforeUnload(e) {
+      if (this.isMonitoring && this.assessmentJoined && !this.showResult) {
+        e.preventDefault();
+        e.returnValue = '您确定要离开吗？离开页面将记录为切屏。';
+        return e.returnValue;
+      }
+    },
+    
+    // 页面隐藏处理
+    handlePageHide() {
+      if (this.isMonitoring && this.assessmentJoined && !this.showResult) {
+        this.recordSwitch();
+      }
+    },
+    
+    // 页面获得焦点处理
+    handlePageFocus() {
+      // 页面重新获得焦点时，可以重新加载题目以检查状态
+      if (this.assessmentJoined && !this.showResult && this.assessmentStatus === 'joined') {
+        console.log('页面重新获得焦点，重新检查题目状态');
+        
+        // 可以添加一个标记，防止过于频繁的检查
+        if (this.lastFocusCheck) {
+          const now = Date.now();
+          if (now - this.lastFocusCheck < 5000) { // 5秒内只检查一次
+            return;
+          }
+        }
+        this.lastFocusCheck = Date.now();
+        
+        // 重新加载题目
+        this.loadQuestion();
+      }
+    },
+    
+    // 记录切屏
+    recordSwitch() {
+      const now = Date.now();
+      
+      // 防重复触发：2秒内只记录一次
+      if (now - this.lastSwitchTime < this.switchDebounceTime) {
+        return;
+      }
+      
+      this.lastSwitchTime = now;
+      this.switchCount++;
+      
+      // 只有在答题页面且是随机参数题时才触发弹窗
+      if (this.currentQuestion?.template_type === 2 && 
+          this.assessmentStatus === 'joined') { // this.switchCount >= 2
+        
+          Dialog.alert({
+            title: '⚠️ 检测到切换页面',
+            message: `检测到您已切换页面${this.switchCount}次，系统将为您生成新的题目参数，请专注于答题，避免切换页面！`,
+            confirmButtonText: '继续答题',
+            // cancelButtonText: '继续答题',
+            // showCancelButton: true,
+            closeOnClickOverlay: false,
+            // 允许 HTML
+            allowHtml: true
+          }).then(() => {
+            // 确认按钮回调
+            this.handleSwitchConfirm();
+          }).catch(() => {
+            // 取消按钮回调
+            this.handleSwitchConfirm();
+          });
+      } else {
+        // 非随机参数题，只记录次数
+        Notify({
+          type: 'warning',
+          message: `检测到切换页面 (${this.switchCount}次)`,
+          duration: 2000
+        });
+      }
+    },
+    
+    // 处理切屏确认
+    async handleSwitchConfirm() {  
+      // 调用重新生成参数
+      await this.regenerateParameters();
+    },
+    
+    // 生成新参数
+    async regenerateParameters() {
+      if (!this.assessmentRecordId || !this.assessmentId) {
+        Toast.fail('无法重新生成参数：未找到测评记录');
+        return;
+      }
+      
+      Toast.loading({
+        message: '正在重新生成参数...',
+        forbidClick: true,
+        duration: 0
+      });
+      
+      try {
+        // 调用重新生成参数接口
+        const response = await this.$axios.post('/quick-student/regenerate-parameters', {
+          assessment_id: this.assessmentId,
+          record_id: this.assessmentRecordId
+        });
+        
+        Toast.clear();
+        
+        if (response.data.success) {
+          const newQuestionData = response.data.data;
+          
+          // 更新题目数据
+          this.currentQuestion = {
+            ...this.currentQuestion,
+            ...newQuestionData
+          };
+          this.paramsChanged = true;
+          
+          // 清空已输入的答案
+          this.currentAnswers = new Array(newQuestionData.blank_count || 1).fill('');
+          this.hasAnswer = false;
+          this.hasUnsavedChanges = false;
+          
+          // 显示新参数提示
+          Notify({
+            type: 'primary',
+            message: '检测到切换页面，题目参数已重新生成，请重新作答',
+            duration: 3000,
+            position: 'top'
+          });
+          
+          Toast.success('题目参数已重新生成');
+        } else {
+          Toast.fail(response.data.message || '重新生成参数失败');
+        }
+      } catch (error) {
+        Toast.clear();
+        console.error('重新生成参数接口错误:', error);
+        
+        if (error.response) {
+          Toast.fail(`重新生成参数失败: ${error.response.data.message || '服务器错误'}`);
+        } else {
+          Toast.fail('网络错误，请检查连接');
+        }
+      }
+    },
+    
     // 格式化时间
     formatTime(timestamp) {
       if (!timestamp) return '';
@@ -521,7 +737,7 @@ export default {
       return placeholders[index] || '请输入答案';
     },
     
-    // 预览图片 - 使用函数式调用
+    // 预览图片
     previewImage(url) {
       ImagePreview({
         images: [url],
@@ -547,26 +763,34 @@ export default {
         if (response.data.success) {
           const data = response.data.data;
           
-          // 保存测评信息
           this.assessmentId = data.assessment_id;
           this.assessmentRecordId = data.record_id;
           this.assessmentStatus = data.status;
           this.assessmentTitle = data.title || '快速测评';
           this.assessmentJoined = true;
           
-          // 如果已经提交，直接跳转到结果页面
+          // 检查是否重新生成了参数
+          if (data.parameters_regenerated) {
+            Notify({
+              type: 'warning',
+              message: '检测到重新进入，题目参数已重新生成',
+              duration: 3000
+            });
+          }
+          
           if (data.has_submitted) {
             this.loadResult();
           } else {
-            // 加载题目
             await this.loadQuestion();
             
             // 启动轮询
             this.startPolling();
-            // 页面隐藏时暂停轮询
-            document.addEventListener('visibilitychange', this.handleVisibilityChange);
             
-            Toast.success('加入测评成功！');
+            if (data.parameters_regenerated) {
+              Toast.success('重新加入成功，题目参数已重新生成！');
+            } else {
+              Toast.success('加入测评成功！');
+            }
           }
         } else {
           Toast.fail(response.data.message || '加入测评失败');
@@ -589,7 +813,6 @@ export default {
         if (response.data.success) {
           const data = response.data.data;
           
-          // 检查是否已提交
           if (data.has_submitted) {
             this.loadResult();
             return;
@@ -598,19 +821,25 @@ export default {
           this.currentQuestion = data;
           this.assessmentTitle = data.title || this.assessmentTitle;
           
-          // 初始化答案数组
-          if (data.saved_answers && data.saved_answers.length > 0) {
+          // 检查是否重新生成了参数
+          if (data.parameters_regenerated) {
+            this.paramsChanged = true;
+            // 清空之前的答案
+            this.currentAnswers = new Array(data.blank_count || 1).fill('');
+            this.hasAnswer = false;
+            
+            Notify({
+              type: 'warning',
+              message: '题目参数已重新生成，请重新作答',
+              duration: 3000
+            });
+          } else if (data.saved_answers && data.saved_answers.length > 0) {
             this.currentAnswers = [...data.saved_answers];
             this.hasAnswer = this.currentAnswers.some(answer => answer && answer.trim() !== '');
           } else {
             this.currentAnswers = new Array(data.blank_count || 1).fill('');
             this.hasAnswer = false;
           }
-          
-          // 渲染题目
-          // this.$nextTick(() => {
-          //   this.renderQuestion();
-          // });
         } else {
           Toast.fail(response.data.message || '加载题目失败');
         }
@@ -621,17 +850,13 @@ export default {
         this.loading = false;
       }
     },
-  
     
-    // 渲染题目内容（填空标记 + LaTeX）
+    // 渲染题目内容
     renderQuestionContent(content) {
       let result = content || '';
       
-      // 替换填空标记（6个或更多下划线）
       result = result.replace(/_{6,}/g, '<span class="blank-highlight">__________</span>');
-      // 换行转 <br>
       result = result.replace(/\n/g, '<br>');
-      // 渲染 LaTeX 公式
       result = this.renderLatexInContentEnhanced(result);
       
       return result;
@@ -649,16 +874,14 @@ export default {
         };
         
         const tempMarkers = {};
-        let result = content;   // 注意这里要用 let 并直接操作 result
+        let result = content;
         
-        // 先将 HTML 实体替换为临时标记
         Object.keys(entities).forEach(entity => {
           const marker = `__HTML_ENTITY_${Object.keys(tempMarkers).length}__`;
           tempMarkers[marker] = entities[entity];
           result = result.replace(new RegExp(entity, 'g'), marker);
         });
         
-        // 定义 LaTeX 匹配模式
         const patterns = [
           { regex: /\$\$([\s\S]*?)\$\$/g, displayMode: true },
           { regex: /(?<!\$)\$(?!\$)([^$\n]+?)(?<!\$)\$(?!\$)/g, displayMode: false },
@@ -668,12 +891,10 @@ export default {
           { regex: /\\begin\{align\}([\s\S]*?)\\end\{align\}/g, displayMode: true }
         ];
         
-        // 逐个模式渲染 LaTeX
         patterns.forEach(({ regex, displayMode }) => {
           result = result.replace(regex, (match, formula) => {
             try {
               let cleanFormula = formula.trim();
-              // 将临时标记还原为原始实体，保证公式内的实体能正确解析
               Object.keys(tempMarkers).forEach(marker => {
                 cleanFormula = cleanFormula.replace(new RegExp(marker, 'g'), tempMarkers[marker]);
               });
@@ -692,7 +913,6 @@ export default {
               });
             } catch (error) {
               console.warn('LaTeX渲染失败:', formula.substring(0, 50) + '...', error);
-              // 如果失败，还原匹配到的原始字符串中的临时标记
               let originalMatch = match;
               Object.keys(tempMarkers).forEach(marker => {
                 originalMatch = originalMatch.replace(new RegExp(marker, 'g'), tempMarkers[marker]);
@@ -702,7 +922,6 @@ export default {
           });
         });
         
-        // 将临时标记还原为原始实体
         Object.keys(tempMarkers).forEach(marker => {
           result = result.replace(new RegExp(marker, 'g'), tempMarkers[marker]);
         });
@@ -745,37 +964,37 @@ export default {
     },
     
     // 保存答案
-    async saveAnswer() {
-      if (!this.hasAnswer) {
-        Toast.fail('请先输入答案');
-        return;
-      }
+    // async saveAnswer() {
+    //   if (!this.hasAnswer) {
+    //     Toast.fail('请先输入答案');
+    //     return;
+    //   }
       
-      this.saving = true;
-      this.showSavingStatus('saving');
+    //   this.saving = true;
+    //   this.showSavingStatus('saving');
       
-      try {
-        const response = await this.$axios.post('/quick-student/save-answer', {
-          assessment_id: this.assessmentId,
-          student_answers: this.currentAnswers
-        });
+    //   try {
+    //     const response = await this.$axios.post('/quick-student/save-answer', {
+    //       assessment_id: this.assessmentId,
+    //       student_answers: this.currentAnswers
+    //     });
         
-        if (response.data.success) {
-          this.showSavingStatus('saved');
-          this.hasUnsavedChanges = false;
-          Toast.success('答案保存成功');
-        } else {
-          this.showSavingStatus('error');
-          Toast.fail(response.data.message || '保存答案失败');
-        }
-      } catch (error) {
-        console.error('保存答案失败:', error);
-        this.showSavingStatus('error');
-        Toast.fail('网络错误，保存答案失败');
-      } finally {
-        this.saving = false;
-      }
-    },
+    //     if (response.data.success) {
+    //       this.showSavingStatus('saved');
+    //       this.hasUnsavedChanges = false;
+    //       Toast.success('答案保存成功');
+    //     } else {
+    //       this.showSavingStatus('error');
+    //       Toast.fail(response.data.message || '保存答案失败');
+    //     }
+    //   } catch (error) {
+    //     console.error('保存答案失败:', error);
+    //     this.showSavingStatus('error');
+    //     Toast.fail('网络错误，保存答案失败');
+    //   } finally {
+    //     this.saving = false;
+    //   }
+    // },
     
     // 提交答案
     async submitAnswer() {
@@ -784,7 +1003,6 @@ export default {
         return;
       }
       
-      // 确认提交
       Dialog.confirm({
         title: '提交确认',
         message: '确定要提交答案吗？提交后将无法修改',
@@ -803,6 +1021,7 @@ export default {
           if (response.data.success) {
             this.assessmentStatus = 'submitted';
             this.stopPolling();
+            this.stopSwitchMonitoring(); // 停止切屏监控
             this.loadResult();
             Toast.success('提交成功！');
           } else {
@@ -831,7 +1050,6 @@ export default {
           this.assessmentTitle = this.resultData.title || this.assessmentTitle;
           this.showResult = true;
           
-          // 设置结果标题
           if (this.resultData.is_correct === true) {
             this.resultTitle = '答题正确！';
             this.resultSubtitle = '恭喜您答对了所有题目';
@@ -858,26 +1076,23 @@ export default {
       this.pollingEnabled = true;
       
       this.pollingInterval = setInterval(async () => {
-        if (!this.pollingEnabled) return;
+        if (!this.pollingEnabled || !this.assessmentJoined || this.showResult) return;
         
         try {
-          // 使用新的高效轮询接口检查测评状态
-          const response = await this.$axios.get(`/quick-student/polling/${this.assessmentRecordId}`);
+          const response = await this.$axios.get(`/quick-student/polling/${this.assessmentRecordId}`, {
+            timeout: this.pollingTimeout
+          });
           
           if (response.data.success) {
             const data = response.data.data;
             
-            // 更新本地状态
             this.assessmentStatus = data.record_status;
-            this.assessmentActive = data.assessment_status === 'active';
             
-            // 如果测评已结束但学生未提交
             if (data.is_ended && this.assessmentStatus === 'joined') {
               console.log('老师已结束测评，触发自动提交流程');
               this.assessmentStatus = 'ended';
               this.stopPolling();
               
-              // 如果已保存答案，自动提交
               if (this.hasAnswer) {
                 this.autoSubmitOnEnd();
               } else {
@@ -885,23 +1100,20 @@ export default {
               }
             }
             
-            // 如果学生已提交，停止轮询
             if (data.has_submitted) {
               console.log('学生已提交答案，停止轮询');
               this.stopPolling();
-              this.redirectToResult();
+              this.loadResult();
             }
           }
         } catch (error) {
           console.error('轮询检查失败:', error);
-          // 可以添加重试逻辑或错误处理
           if (error.response && error.response.status === 401) {
-            // 认证失败，停止轮询
             this.stopPolling();
             this.showAuthError();
           }
         }
-      }, this.pollingIntervalTime); // 建议设置3000-5000ms
+      }, this.pollingIntervalTime);
     },
     
     // 停止轮询
@@ -933,6 +1145,7 @@ export default {
         
         if (response.data.success) {
           this.assessmentStatus = 'submitted';
+          this.stopSwitchMonitoring(); // 停止切屏监控
           this.loadResult();
           Toast.success('答案已自动提交');
         } else {
@@ -957,6 +1170,14 @@ export default {
         this.resultTitle = '测评已结束';
         this.resultSubtitle = '老师已结束本次测评';
       });
+    },
+    
+    // 显示认证错误
+    showAuthError() {
+      Toast.fail('登录状态已过期，请重新登录');
+      setTimeout(() => {
+        this.$router.push('/login');
+      }, 1500);
     },
     
     // 显示保存状态
@@ -993,12 +1214,13 @@ export default {
       } else {
         Dialog.confirm({
           title: '退出确认',
-          message: '确定要退出测评吗？',
+          message: '确定要退出测评吗？下次进入参数将随机生成',
           confirmButtonText: '确定退出',
           cancelButtonText: '继续答题',
           confirmButtonColor: '#e74c3c'
         }).then(() => {
           this.stopPolling();
+          this.stopSwitchMonitoring();
           this.$router.replace('/');
         }).catch(() => {
           // 用户取消
@@ -1009,6 +1231,7 @@ export default {
     // 退出测评
     exitAssessment() {
       this.stopPolling();
+      this.stopSwitchMonitoring();
       this.$router.go(-1);
     },
     
@@ -1019,7 +1242,6 @@ export default {
   }
 };
 </script>
-
 
 <style scoped>
 .quick-assessment-page {
@@ -1054,25 +1276,6 @@ export default {
 .assessment-status {
   min-width: 60px;
   text-align: right;
-}
-
-/* 进度条 */
-.quick-progress-bar {
-  padding: 0 16px 12px 16px;
-  background: transparent;
-  position: relative;
-}
-
-.quick-progress-bar .van-progress {
-  margin-bottom: 6px;
-}
-
-.progress-text {
-  display: flex;
-  justify-content: space-between;
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.95);
-  font-weight: 500;
 }
 
 /* 加载状态 */
@@ -1122,7 +1325,6 @@ export default {
   border-radius: 12px;
   overflow: hidden;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-
 }
 
 .join-hint {
@@ -1277,6 +1479,16 @@ export default {
   flex-shrink: 0;
 }
 
+.switch-count {
+  margin-left: auto;
+  font-size: 12px;
+  color: #e74c3c;
+  font-weight: 500;
+  background: rgba(231, 76, 60, 0.1);
+  padding: 2px 8px;
+  border-radius: 10px;
+}
+
 .question-text {
   font-size: 16px;
   line-height: 1.6;
@@ -1303,60 +1515,6 @@ export default {
   object-fit: contain;
 }
 
-/* LaTeX公式样式 */
-::v-deep .katex {
-  font-size: 1.1em !important;
-}
-
-::v-deep .katex-display {
-  display: block !important;
-  text-align: center;
-  margin: 1em 0 !important;
-  padding: 0.8em 1em !important;
-  background-color: rgba(52, 152, 219, 0.05) !important;
-  border-radius: 8px;
-  border-left: 4px solid #3498db;
-  overflow-x: auto;
-  overflow-y: hidden;
-}
-
-::v-deep .katex-html {
-  overflow-x: auto !important;
-  overflow-y: hidden !important;
-  padding: 0.2em 0 !important;
-  display: inline-block !important;
-  position: relative;
-  top: 8px;
-}
-
-::v-deep .katex .sqrt {
-  font-size: 1.1em !important;
-}
-
-::v-deep .katex .sqrt > .sqrt-sign {
-  font-size: 1.1em !important;
-}
-
-::v-deep .katex .mop {
-  font-size: 1.1em !important;
-}
-
-::v-deep .katex .brace {
-  font-size: 1.1em !important;
-}
-
-::v-deep .blank-highlight {
-  display: inline-block;
-  background: linear-gradient(135deg, #f39c12 0%, #e67e22 100%);
-  color: white;
-  padding: 2px 8px;
-  border-radius: 4px;
-  margin: 0 2px;
-  font-weight: bold;
-  font-size: 0.95em;
-  box-shadow: 0 1px 3px rgba(243, 156, 18, 0.3);
-}
-
 /* 参数展示 */
 .parameters-section {
   background: #f8f9fa;
@@ -1365,12 +1523,14 @@ export default {
   margin-bottom: 20px;
   border-left: 3px solid #1a5fb4;
   border: 1px solid #e0e0e0;
+  position: relative;
 }
 
 .parameters-header {
   display: flex;
   align-items: center;
   margin-bottom: 10px;
+  gap: 8px;
 }
 
 .parameters-header .van-icon {
@@ -1381,6 +1541,16 @@ export default {
   font-size: 14px;
   font-weight: 600;
   color: #1a5fb4;
+}
+
+.new-params-tag {
+  animation: pulse 1.5s infinite;
+}
+
+@keyframes pulse {
+  0% { opacity: 1; }
+  50% { opacity: 0.5; }
+  100% { opacity: 1; }
 }
 
 .parameters-grid {

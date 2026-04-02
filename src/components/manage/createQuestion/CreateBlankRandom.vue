@@ -1,11 +1,23 @@
 <template>
   <div class="random-question-container">
-    <div class="header">
-      <h1>创建随机参数填空题</h1>
-      <div class="actions">
-        <el-button type="primary" @click="saveTemplate">保存模板</el-button>
-        <el-button @click="resetForm">重置</el-button>
-      </div>
+    <div class="actions">
+      <el-dropdown @command="handleSaveCommand">
+        <el-button type="primary">
+          <i class="el-icon-document-checked"></i> 保存
+          <i class="el-icon-arrow-down el-icon--right"></i>
+        </el-button>
+        <el-dropdown-menu slot="dropdown">
+          <el-dropdown-item command="draft">
+            <i class="el-icon-document"></i> 保存为草稿
+            <span class="status-hint status-draft">可暂存不完整题目</span>
+          </el-dropdown-item>
+          <el-dropdown-item command="published">
+            <i class="el-icon-check"></i> 发布题目
+            <span class="status-hint status-published">完整验证后发布</span>
+          </el-dropdown-item>
+        </el-dropdown-menu>
+      </el-dropdown>
+      <el-button @click="resetForm">重置</el-button>
     </div>
     
     <div class="editor-layout">
@@ -244,7 +256,8 @@
               <p>1. 在题目内容中使用 <code v-pre>{{参数名}}</code> 格式插入参数占位符</p>
               <p>2. 例如：质量为 <code v-pre>{{m}}</code> kg 的物体</p>
               <p>3. 在正确答案计算公式中直接使用参数名进行计算</p>
-              <p>4. <strong>⚠ 特别注意：</strong>如果公式中包含除法，请确保参数范围不会产生0作为分母的情况</p>
+              <p>4. <strong>特别注意：</strong>如果公式中包含除法，请确保参数范围不会产生0作为分母的情况</p>
+              <p>5. <strong>草稿功能：</strong>可以先"保存草稿"，稍后继续编辑；"发布题目"会进行完整验证</p>
             </div>
           </div>
           
@@ -983,7 +996,8 @@ export default {
         question_image: '',
         remark: '',
         create_time: new Date(),
-        title: ''
+        title: '',
+        status: 'draft'  // 添加状态字段，默认为草稿
       },
       
       // 填空答案设置
@@ -1018,6 +1032,7 @@ export default {
       
       // 输入法防抖定时器
       formulaInputTimers: [],
+      editorChangeTimer: null, // 编辑器变化防抖定时器
       
       // 编辑器配置
       editorConfig: {
@@ -1302,10 +1317,14 @@ export default {
       const newContent = editor.getHtml();
       if (newContent !== this.template.template_content) {
         this.template.template_content = newContent;
-        console.log('Editor content changed:', newContent);
-        this.$nextTick(() => {
+        
+        // 防抖更新填空数组
+        if (this.editorChangeTimer) {
+          clearTimeout(this.editorChangeTimer);
+        }
+        this.editorChangeTimer = setTimeout(() => {
           this.updateBlanksFromContent();
-        });
+        }, 500);
       }
     },
     
@@ -1631,9 +1650,14 @@ export default {
     },
     
     // 保存模板
-    saveTemplate() {
+    handleSaveCommand(command) {
+      this.template.status = command; // 设置状态
+      this.saveTemplate(command);
+    },
+
+    saveTemplate(status) {
       try {
-        // 验证表单数据
+        // 基本的必填验证
         if (!this.template.template_content || this.template.template_content.trim() === '') {
           this.$message.error('题目内容不能为空');
           return;
@@ -1671,83 +1695,117 @@ export default {
           }
         }
         
-        // 验证模板内容中的参数占位符
-        const paramNames = this.template.parameter_rules.map(rule => rule.name);
-        for (const paramName of paramNames) {
-          if (!this.template.template_content.includes(`{{${paramName}}}`)) {
-            this.$message.error(`模板内容中未找到参数 "${paramName}" 的占位符（使用 {{${paramName}}} 格式）`);
+        // 如果是发布状态，进行更严格的验证
+        if (status === 'published') {
+          // 验证模板内容中的参数占位符
+          const paramNames = this.template.parameter_rules.map(rule => rule.name);
+          for (const paramName of paramNames) {
+            if (!this.template.template_content.includes(`{{${paramName}}}`)) {
+              this.$message.error(`模板内容中未找到参数 "${paramName}" 的占位符（使用 {{${paramName}}} 格式）`);
+              return;
+            }
+          }
+          
+          // 验证所有填空都有答案公式
+          if (!this.hasAnswers) {
+            this.$message.error('请填写所有填空的计算公式');
+            return;
+          }
+          
+          // 检查公式错误
+          let hasFormulaErrors = false;
+          for (let i = 0; i < this.blanks.length; i++) {
+            const blank = this.blanks[i];
+            if (blank.errors && blank.errors.length > 0) {
+              this.$message.error(`第${i + 1}个填空公式有误: ${blank.errors[0]}`);
+              hasFormulaErrors = true;
+            }
+          }
+          if (hasFormulaErrors) {
+            return;
+          }
+          
+          // 验证所有答案公式都能正确计算
+          if (this.answerResults.some(result => result === null)) {
+            this.$message.error('部分公式计算有误，请检查公式语法');
+            return;
+          }
+          
+          // 检查是否有Infinity结果
+          if (this.hasInfinityWarning.some(warning => warning)) {
+            this.$confirm('检测到可能的分母为0情况，这会导致计算结果为无穷大(Infinity)。是否继续发布？建议调整参数范围避免0作为分母。', '警告', {
+              confirmButtonText: '继续发布',
+              cancelButtonText: '取消',
+              type: 'warning'
+            }).then(() => {
+              this.doSaveTemplate(status);
+            }).catch(() => {
+              this.$message.info('已取消发布');
+            });
+            return;
+          }
+        } else {
+          // 草稿状态，只检查公式错误，不要求必须填写
+          let hasFormulaErrors = false;
+          for (let i = 0; i < this.blanks.length; i++) {
+            const blank = this.blanks[i];
+            if (blank.errors && blank.errors.length > 0) {
+              this.$message.error(`第${i + 1}个填空公式有误: ${blank.errors[0]}`);
+              hasFormulaErrors = true;
+            }
+          }
+          if (hasFormulaErrors) {
             return;
           }
         }
         
-        // 验证所有填空都有答案公式
-        if (!this.hasAnswers) {
-          this.$message.error('请填写所有填空的计算公式');
-          return;
-        }
-        
-        // 检查公式错误
-        let hasFormulaErrors = false;
-        for (let i = 0; i < this.blanks.length; i++) {
-          const blank = this.blanks[i];
-          if (blank.errors && blank.errors.length > 0) {
-            this.$message.error(`第${i + 1}个填空公式有误: ${blank.errors[0]}`);
-            hasFormulaErrors = true;
-          }
-        }
-        if (hasFormulaErrors) {
-          return;
-        }
-        
-        // 验证所有答案公式都能正确计算
-        if (this.answerResults.some(result => result === null)) {
-          this.$message.error('部分公式计算有误，请检查公式语法');
-          return;
-        }
-        
-        // 检查是否有Infinity结果
-        if (this.hasInfinityWarning.some(warning => warning)) {
-          this.$confirm('检测到可能的分母为0情况，这会导致计算结果为无穷大(Infinity)。是否继续保存？建议调整参数范围避免0作为分母。', '警告', {
-            confirmButtonText: '继续保存',
-            cancelButtonText: '取消',
-            type: 'warning'
-          }).then(() => {
-            this.doSaveTemplate();
-          }).catch(() => {
-            this.$message.info('已取消保存');
-          });
-        } else {
-          this.doSaveTemplate();
-        }
+        this.doSaveTemplate(status);
         
       } catch (error) {
         console.error('保存失败:', error);
         this.$message.error(`保存失败: ${error.message}`);
       }
     },
+
+    getUserId() {
+      if (this.$store && this.$store.state.User && this.$store.state.User.uid) {
+        return this.$store.state.User.uid;
+      }
+      
+      if (localStorage.getItem('user_id')) {
+        return localStorage.getItem('user_id');
+      }
+      
+      if (sessionStorage.getItem('user_id')) {
+        return sessionStorage.getItem('user_id');
+      }
+      
+      return null;
+    },
     
     // 执行保存模板
-    doSaveTemplate() {
+    async doSaveTemplate(status) {
       // 构建答案公式数组
-      const answerFormulas = this.blanks.map(blank => blank.formula);
+      const answerFormulas = this.blanks.map(blank => blank.formula || '');
       
-      // 构建提交数据（注意：后端期望的格式与前端数据结构略有不同）
+      // 构建提交数据
       const submitData = {
         template_content: this.template.template_content,
         parameter_rules: this.template.parameter_rules,
-        correct_answer_formula: answerFormulas, // 直接传数组，不是JSON字符串
+        correct_answer_formula: answerFormulas, // 允许空字符串
         difficulty: this.template.difficulty || 3,
-        knowledge_ids: this.selectedKnowledgeIds, // 应该已经是数组格式
+        knowledge_ids: this.selectedKnowledgeIds,
         knowledge_names: this.template.knowledge_names || [],
         question_image: this.template.question_image || '',
         remark: this.template.remark || '',
-        title: this.template.title || ''
+        title: this.template.title || '',
+        status: status // 传递状态
       };
       
       console.log('提交数据:', submitData);
       
-      // 从存储中获取用户ID（假设存储在Vuex或localStorage中）
-      const userId = this.$store?.state?.User?.uid;
+      // 从存储中获取用户ID
+      const userId = this.getUserId();
       
       if (!userId) {
         this.$message.error('用户ID不存在，请重新登录');
@@ -1758,59 +1816,71 @@ export default {
       // 显示加载状态
       const loadingInstance = this.$loading({
         lock: true,
-        text: '保存中...',
+        text: status === 'published' ? '发布中...' : '保存草稿中...',
         spinner: 'el-icon-loading',
         background: 'rgba(0, 0, 0, 0.7)'
       });
       
-      // 调用后端API保存模板
-      this.$axios.post('/blank-random/save', submitData, {
-        params: { uid: userId }
-      })
-      .then(response => {
+      try {
+        // 调用后端API保存模板
+        const response = await this.$axios.post('/blank-random/save', submitData, {
+          params: { uid: userId }
+        });
+        
         loadingInstance.close();
         
         if (response.status === 201) {
           const savedTemplate = response.data;
           
-          this.$message.success('随机参数填空题模板保存成功');
+          const message = status === 'published' ? '题目发布成功' : '草稿保存成功';
+          this.$message.success(message);
+          
           this.$notify({
             title: '保存成功',
-            message: `模板 "${savedTemplate.title || '未命名模板'}" 已成功保存`,
+            message: `${status === 'published' ? '题目已成功发布' : '草稿已成功保存'}，可以继续编辑或查看列表`,
             type: 'success',
             duration: 3000
           });
           
-          // 保存成功后，重置表单或跳转到其他页面
-          this.resetForm();
-          
-          // 或者跳转到模板列表页
-          // this.$router.push('/random-blank/list');
-          
-          // 或者跳转到详情页
-          // this.$router.push(`/random-blank/detail/${savedTemplate.id}`);
-          
-          // 触发自定义事件，通知父组件保存成功
-          this.$emit('save-success', savedTemplate);
+          // 根据保存类型提示下一步操作
+          if (status === 'draft') {
+            this.$confirm('草稿已保存！', '提示', {
+              confirmButtonText: '继续创建',
+              cancelButtonText: '查看草稿列表',
+              type: 'success'
+            }).then(() => {
+              this.resetForm();
+              // 继续编辑，不跳转
+            }).catch(() => {
+              this.$router.push('/manage/view-blank-random?status=draft');
+            });
+          } else {
+            this.$confirm('题目已发布，是否跳转到题目列表？', '提示', {
+              confirmButtonText: '查看列表',
+              cancelButtonText: '继续创建',
+              type: 'success'
+            }).then(() => {
+              this.$router.push('/manage/view-blank-random');
+            }).catch(() => {
+              this.resetForm();
+            });
+          }
           
         } else {
           this.$message.error(`保存失败: ${response.data.detail || '未知错误'}`);
         }
-      })
-      .catch(error => {
+      } catch (error) {
         loadingInstance.close();
-        
         console.error('保存失败:', error);
         
         if (error.response) {
-          // 服务器返回了错误状态码
           const errorData = error.response.data;
           const errorMessage = errorData.detail || errorData.message || '保存失败';
           const errorCode = errorData.code || '';
           
-          // 根据错误代码显示更具体的错误信息
           let userFriendlyMessage = errorMessage;
           
+          // 根据错误代码显示更具体的错误信息
           switch (errorCode) {
             case 'user_id_required':
               userFriendlyMessage = '用户ID不能为空，请重新登录';
@@ -1845,6 +1915,9 @@ export default {
             case 'invalid_difficulty':
               userFriendlyMessage = '难度值必须在1-5之间';
               break;
+            case 'invalid_status':
+              userFriendlyMessage = '状态值无效，必须是 draft 或 published';
+              break;
           }
           
           this.$message.error(`保存失败: ${userFriendlyMessage}`);
@@ -1856,13 +1929,11 @@ export default {
             }, 2000);
           }
         } else if (error.request) {
-          // 请求发送了，但没有收到响应
           this.$message.error('网络错误，请检查网络连接');
         } else {
-          // 请求配置出错
           this.$message.error(`请求配置错误: ${error.message}`);
         }
-      });
+      }
     },
     
     // 重置表单
@@ -1876,7 +1947,9 @@ export default {
         knowledge_names: [],
         question_image: '',
         remark: '',
-        create_time: new Date()
+        create_time: new Date(),
+        title: '',
+        status: 'draft'  // 重置时保持草稿状态
       };
       this.selectedKnowledgeIds = [];
       this.selectedKnowledgeList = [];
@@ -1900,7 +1973,7 @@ export default {
         this.$refs.knowledgeTree.setCheckedKeys([]);
       }
       
-      // this.$message.success('表单已重置');
+      this.$message.success('表单已重置');
     },
     
     // 参数设置方法
@@ -2251,6 +2324,7 @@ $${formula}\$\$</span>`;
 .actions {
   display: flex;
   gap: 10px;
+  justify-content: flex-end;
 }
 
 .editor-layout {
@@ -2258,6 +2332,7 @@ $${formula}\$\$</span>`;
   flex-wrap: wrap;
   gap: 20px;
   height: auto;
+  margin-top: 20px;
 }
 
 .properties-panel,
@@ -3675,5 +3750,33 @@ $${formula}\$\$</span>`;
   .functions-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* 在下拉按钮样式 */
+.actions .el-dropdown {
+  margin-right: 10px;
+}
+
+/* 状态提示样式 */
+.status-hint {
+  font-size: 12px;
+  color: #909399;
+  margin-top: 5px;
+  padding: 5px 10px;
+  background-color: #f4f4f5;
+  border-radius: 4px;
+  display: inline-block;
+}
+
+.status-draft {
+  background-color: #f0f9ff;
+  color: #409eff;
+  border: 1px solid #d9ecff;
+}
+
+.status-published {
+  background-color: #f0f9eb;
+  color: #67c23a;
+  border: 1px solid #e1f3d8;
 }
 </style>

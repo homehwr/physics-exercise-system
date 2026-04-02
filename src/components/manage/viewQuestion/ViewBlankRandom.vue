@@ -67,7 +67,7 @@
               </div>
             </el-col>
             
-            <el-col :xs="24" :sm="12" :md="8" :lg="6">
+            <el-col :xs="24" :sm="12" :md="8" :lg="3">
               <div class="search-item">
                 <label class="search-label">难度筛选</label>
                 <el-select
@@ -87,7 +87,27 @@
               </div>
             </el-col>
             
-            <el-col :xs="24" :sm="12" :md="8" :lg="6">
+            <el-col :xs="24" :sm="12" :md="8" :lg="3">
+              <div class="search-item">
+                <label class="search-label">状态筛选</label>
+                <el-select
+                  v-model="searchForm.status"
+                  placeholder="全部状态"
+                  clearable
+                  @change="handleSearch"
+                  style="width: 100%"
+                >
+                  <el-option
+                    v-for="item in statusOptions"
+                    :key="item.value"
+                    :label="item.label"
+                    :value="item.value"
+                  />
+                </el-select>
+              </div>
+            </el-col>
+            
+            <el-col :xs="24" :sm="12" :md="8" :lg="4">
               <div class="search-item">
                 <label class="search-label">创建者</label>
                 <el-input :disabled="$store.state.User.duty != 2"
@@ -254,7 +274,17 @@
               <span v-else class="empty-text">未设置</span>
             </template>
           </el-table-column>
-          
+
+          <el-table-column
+            label="状态"
+            width="120"
+            align="center"
+          >
+            <template slot-scope="scope">
+              <span class="creator-name">{{ scope.row.status_display }}</span>
+            </template>
+          </el-table-column>
+
           <el-table-column
             label="创建者"
             width="120"
@@ -316,7 +346,7 @@
             <template slot-scope="scope">
               <div class="action-buttons">
                 <!-- 快速发布按钮 -->
-                <el-button
+                <el-button v-if="scope.row.status==='published'"
                   type="text"
                   size="small"
                   style="color: #67C23A;"
@@ -347,7 +377,7 @@
                 </el-button>
                 
                 <el-popconfirm
-                  title="确定要删除这个模板吗？此操作不可恢复。"
+                  title="确定要删除这个模板吗？创建的快速测评将同时被删除，此操作不可恢复。"
                   @confirm="handleDelete(scope.row.id)"
                   confirm-button-text="确定"
                   cancel-button-text="取消"
@@ -669,7 +699,8 @@ export default {
       searchForm: {
         keyword: '',
         difficulty: null,
-        createdBy: null
+        createdBy: null,
+        status: null
       },
       
       // 难度选项
@@ -679,6 +710,11 @@ export default {
         { value: 3, label: '中等' },
         { value: 4, label: '较难' },
         { value: 5, label: '困难' }
+      ],
+
+      statusOptions: [
+        { value: 'draft', label: '草稿' },
+        { value: 'published', label: '已发布' },
       ],
       
       // 统计信息
@@ -780,6 +816,7 @@ export default {
           page_size: this.pagination.pageSize,
           keyword: this.searchForm.keyword || undefined,
           difficulty: this.searchForm.difficulty || undefined,
+          status: this.searchForm.status || undefined,
           created_by_username: this.searchForm.createdBy || undefined
         };
         
@@ -796,7 +833,7 @@ export default {
           },
           params
         });
-        
+        console.log(response.data);
         this.tableData = response.data || [];
         this.pagination.total = response.headers['x-total-count'] || this.tableData.length;
         

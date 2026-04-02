@@ -170,6 +170,10 @@ const routes = [
     meta: {
       title: '光的折射定律探究实验'
     }
+  },
+  {
+    path: '/temp',
+    component: () => import(/* webpackChunkName: "experiment-optics" */ '../components/hwr/temp.vue'),
   }
 ];
 

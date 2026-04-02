@@ -61,7 +61,7 @@
           
           <div class="login-tip">
             <i class="el-icon-info tip-icon"></i>
-            建议勾选以上两个选项，下次访问无需重复登录
+            强烈建议勾选以上两个选项，下次访问无需重复登录~
           </div>
 
           <div class="login-button">
