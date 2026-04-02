@@ -109,7 +109,7 @@
           
           <el-table-column prop="email" label="邮箱" width="200"></el-table-column>
           
-          <el-table-column label="操作" width="250" fixed="right">
+          <el-table-column label="操作" :width="operate_width" fixed="right">
             <template slot-scope="scope">
               <el-button
                 v-if="canResetPassword(scope.row)"
@@ -393,7 +393,8 @@ export default {
       
       // 批量导入相关
       importDialogVisible: false,
-      uploadFile: null
+      uploadFile: null,
+      operate_width: 210
     };
   },
   computed: {
@@ -401,8 +402,10 @@ export default {
   },
   async mounted() {
     this.gradeOptions = this.generateGradeOptions();
-
     await this.getCurrentUser();
+    if (this.currentUser.duty === 2){
+      this.operate_width = 290;
+    } 
     await this.fetchUsers();
   },
   methods: {

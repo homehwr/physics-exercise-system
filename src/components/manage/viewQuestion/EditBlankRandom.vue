@@ -244,7 +244,7 @@
               <p><i class="el-icon-info"></i> 使用提示：</p>
               <p>1. 在题目内容中使用 <code v-pre>{{参数名}}</code> 格式插入参数占位符</p>
               <p>2. 例如：质量为 <code v-pre>{{m}}</code> kg 的物体</p>
-              <p>3. 在正确答案计算公式中直接使用参数名进行计算</p>
+              <p>3. 在正确答案计算公式中直接使用参数名进行计算，<strong>无需加math.前缀</strong></p>
             </div>
           </div>
           
@@ -281,6 +281,13 @@
                   >
                     <i class="el-icon-collection"></i> 常用公式
                   </el-button>
+                  <el-button 
+                    size="small" 
+                    @click="showFunctionHelp" 
+                    title="函数帮助"
+                  >
+                    <i class="el-icon-question"></i> 函数帮助
+                  </el-button>
                 </el-button-group>
               </div>
               
@@ -307,6 +314,7 @@
                 <p>1. 使用"插入参数"按钮添加参数占位符，如 <code v-pre>{{m}}</code></p>
                 <p>2. 使用"插入填空"按钮添加填空位置，如 <code>______</code></p>
                 <p>3. 公式使用LaTeX语法，在预览时会自动渲染</p>
+                <p>4. 点击"函数帮助"查看支持的所有数学函数和用法</p>
               </div>
             </div>
           </el-form-item>
@@ -344,7 +352,16 @@
               <div class="blanks-section">
                 <div class="blanks-header">
                   <h3>填空答案公式</h3>
-                  <p class="blanks-tip">系统已检测到 {{ blankCount }} 个填空位置，请为每个填空设置Python计算公式</p>
+                  <p class="blanks-tip">系统已检测到 {{ blankCount }} 个填空位置，请为每个填空设置计算公式</p>
+                  <div class="input-hint">
+                    <el-alert
+                      title="公式输入提示"
+                      type="info"
+                      :closable="false"
+                      show-icon
+                      description="直接使用Python数学语法，无需加'math.'前缀。例如：sqrt(2*a*x)，sin(pi/4)。"
+                    />
+                  </div>
                 </div>
                 
                 <div v-if="blankCount === 0" class="no-blanks-tip">
@@ -368,14 +385,23 @@
                         v-model="blanks[index].formula"
                         type="textarea"
                         :rows="3"
-                        placeholder="输入Python计算公式，例如：0.5 * m * v**2"
-                        @input="updateAnswer"
+                        placeholder="输入计算公式，例如：0.5 * m * v**2 或 sqrt(2*a*x)"
+                        @input="handleFormulaInput(index)"
+                        @blur="handleFormulaBlur(index)"
+                        :class="{'formula-input': true, 'has-error': blank.errors && blank.errors.length > 0}"
                         class="formula-input"
                       />
                       
+                      <!-- 公式错误提示 -->
+                      <div v-if="blank.errors && blank.errors.length > 0" class="formula-error">
+                        <i class="el-icon-warning"></i>
+                        <span>{{ blank.errors[0] }}</span>
+                      </div>
+                      
                       <div class="formula-tip">
-                        <p><i class="el-icon-info"></i> 提示：可以使用已定义的参数进行计算，支持Python数学运算</p>
+                        <p><i class="el-icon-info"></i> 提示：可以使用已定义的参数进行计算，支持Python数学语法</p>
                         <p>可用参数：<code v-for="param in template.parameter_rules" :key="param.name" class="param-tag">{{ param.name }}</code></p>
+                        <p>支持函数：<code v-for="func in ['sqrt', 'sin', 'cos', 'tan', 'log', 'exp', 'abs', 'pow']" :key="func" class="param-tag">{{ func }}()</code></p>
                       </div>
                     </div>
                     
@@ -385,12 +411,18 @@
                         <span v-if="answerResults[index]" class="answer-value">{{ answerResults[index] }}</span>
                         <span v-else class="answer-error">公式计算错误或未填写完整，请检查公式语法或所有空均填写完全</span>
                       </div>
+                      
+                      <!-- Infinity警告 -->
+                      <div v-if="hasInfinityWarning[index]" class="infinity-warning">
+                        <i class="el-icon-warning"></i>
+                        <span>警告：计算结果为无穷大(Infinity)，可能分母为0，请检查参数范围</span>
+                      </div>
                     </div>
                   </div>
                   
                   <div class="blanks-summary">
                     <p><i class="el-icon-success"></i> 已检测到 {{ blankCount }} 个填空位置</p>
-                    <p>每个填空的答案会通过对应的Python公式计算得出，确保公式中使用的参数都已定义</p>
+                    <p>每个填空的答案会通过对应的公式计算得出，确保公式中使用的参数都已定义</p>
                   </div>
                 </div>
               </div>
@@ -507,6 +539,10 @@
           
           <div class="preview-footer">
             <p class="preview-tip"><i class="el-icon-info"></i> 每次点击"刷新预览"按钮会生成新的随机参数值</p>
+            <div v-if="hasInfinityWarning && hasInfinityWarning.some(w => w)" class="infinity-tip">
+              <i class="el-icon-warning"></i>
+              <span>注意：检测到可能的分母为0情况，导致计算结果为无穷大(Infinity)</span>
+            </div>
           </div>
         </div>
       </div>
@@ -626,6 +662,83 @@
         <el-button @click="showQuickFormulaDialog = false">关闭</el-button>
       </div>
     </el-dialog>
+    
+    <!-- 函数帮助对话框 -->
+    <el-dialog 
+      :visible.sync="showFunctionDialog" 
+      title="函数使用帮助" 
+      width="800px"
+      class="function-help-dialog"
+    >
+      <div class="function-help-container">
+        <div class="function-categories">
+          <el-tag
+            v-for="category in functionCategories"
+            :key="category"
+            :type="selectedCategory === category ? 'primary' : 'info'"
+            class="category-tag"
+            @click="selectCategory(category)"
+          >
+            {{ category }}
+          </el-tag>
+        </div>
+        
+        <div v-for="category in functionCategories" :key="category" v-show="selectedCategory === category" class="function-category-section">
+          <h3><i class="el-icon-collection"></i> {{ category }}</h3>
+          <p class="category-description">{{ getCategoryDescription(category) }}</p>
+          
+          <div class="functions-grid">
+            <div v-for="func in getFunctionsByCategory(category)" :key="func.name" class="function-item" @click="insertFunctionExample(func.example)">
+              <div class="function-name">{{ func.name }}</div>
+              <div class="function-usage">{{ func.usage }}</div>
+              <div class="function-example">示例：<code>{{ func.example }}</code></div>
+              <div class="function-description">{{ func.description }}</div>
+            </div>
+          </div>
+        </div>
+        
+        <div class="usage-examples-section">
+          <h3><i class="el-icon-s-order"></i> 使用示例</h3>
+          <div class="examples-grid">
+            <div class="example-item" @click="insertFunctionExample('0.5 * m * v**2')">
+              <div class="example-title">动能公式</div>
+              <div class="example-code">0.5 * m * v**2</div>
+              <div class="example-description">计算动能，m为质量，v为速度</div>
+            </div>
+            <div class="example-item" @click="insertFunctionExample('sqrt(2 * a * x)')">
+              <div class="example-title">匀加速运动</div>
+              <div class="example-code">sqrt(2 * a * x)</div>
+              <div class="example-description">计算匀加速运动的速度</div>
+            </div>
+            <div class="example-item" @click="insertFunctionExample('sin(pi/4) + cos(pi/4)')">
+              <div class="example-title">三角函数</div>
+              <div class="example-code">sin(pi/4) + cos(pi/4)</div>
+              <div class="example-description">三角函数计算示例</div>
+            </div>
+            <div class="example-item" @click="insertFunctionExample('pow(1 + r, t) * p')">
+              <div class="example-title">复利计算</div>
+              <div class="example-code">pow(1 + r, t) * p</div>
+              <div class="example-description">计算复利，r为利率，t为时间，p为本金</div>
+            </div>
+          </div>
+        </div>
+        
+        <div class="usage-notes">
+          <h3><i class="el-icon-warning"></i> 注意事项</h3>
+          <div class="notes-content">
+            <p>1. 使用函数时<strong>无需加"math."前缀</strong>，直接写函数名即可，如：sqrt(2)</p>
+            <p>2. 参数名必须与题目中定义的参数名一致，区分大小写</p>
+            <p>3. 避免在公式中使用中文字符，请使用英文或数学符号</p>
+            <p>4. 注意避免分母为0的情况，这会导致计算结果为Infinity</p>
+            <p>5. 支持的数学常数：pi (π ≈ 3.14159), e (自然对数底数 ≈ 2.71828)</p>
+            <p>6. 公式中可以使用以下运算符：+ - * / ** (指数) % (取余)</p>
+          </div>
+        </div>
+      </div>
+      <div slot="footer" class="dialog-footer">
+        <el-button @click="showFunctionDialog = false">关闭</el-button>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
@@ -704,6 +817,7 @@ export default {
       
       // 计算结果
       answerResults: [],
+      hasInfinityWarning: [],
       
       // 编辑器相关
       editorRef: null,
@@ -713,8 +827,16 @@ export default {
       showFormulaDialog: false,
       showQuickFormulaDialog: false,
       formulaText: '',
-      formulaTab: 'inline', // normal, inline, block
+      formulaTab: 'inline',
       quickFormulaTab: 'algebra',
+      
+      // 函数帮助相关
+      showFunctionDialog: false,
+      selectedCategory: '基本数学',
+      functionCategories: ['基本数学', '三角函数', '指数对数', '舍入与绝对值', '其他函数'],
+      
+      // 防抖定时器
+      formulaInputTimers: [],
       
       // 编辑器配置
       editorConfig: {
@@ -801,6 +923,61 @@ export default {
     hasAnswers() {
       if (this.blankCount === 0) return false;
       return this.blanks.length > 0 && this.blanks.every(blank => blank.formula && blank.formula.trim());
+    },
+    // 获取函数列表
+    getFunctionsByCategory() {
+      return (category) => {
+        const functions = {
+          '基本数学': [
+            { name: 'sqrt', usage: 'sqrt(x)', example: 'sqrt(4)', description: '平方根函数' },
+            { name: 'pow', usage: 'pow(x, y)', example: 'pow(2, 3)', description: '幂函数，计算x的y次方' },
+            { name: 'abs', usage: 'abs(x)', example: 'abs(-5)', description: '绝对值函数' },
+            { name: 'min', usage: 'min(a, b, ...)', example: 'min(3, 5, 2)', description: '返回最小值' },
+            { name: 'max', usage: 'max(a, b, ...)', example: 'max(3, 5, 2)', description: '返回最大值' },
+            { name: 'random', usage: 'random()', example: 'random()', description: '返回0到1之间的随机数' }
+          ],
+          '三角函数': [
+            { name: 'sin', usage: 'sin(x)', example: 'sin(pi/2)', description: '正弦函数，x为弧度' },
+            { name: 'cos', usage: 'cos(x)', example: 'cos(pi)', description: '余弦函数，x为弧度' },
+            { name: 'tan', usage: 'tan(x)', example: 'tan(pi/4)', description: '正切函数，x为弧度' },
+            { name: 'asin', usage: 'asin(x)', example: 'asin(0.5)', description: '反正弦函数，返回弧度' },
+            { name: 'acos', usage: 'acos(x)', example: 'acos(0.5)', description: '反余弦函数，返回弧度' },
+            { name: 'atan', usage: 'atan(x)', example: 'atan(1)', description: '反正切函数，返回弧度' },
+            { name: 'degrees', usage: 'degrees(x)', example: 'degrees(pi)', description: '弧度转角度' },
+            { name: 'radians', usage: 'radians(x)', example: 'radians(180)', description: '角度转弧度' }
+          ],
+          '指数对数': [
+            { name: 'exp', usage: 'exp(x)', example: 'exp(1)', description: '指数函数，e的x次方' },
+            { name: 'log', usage: 'log(x)', example: 'log(10)', description: '自然对数（以e为底）' },
+            { name: 'log10', usage: 'log10(x)', example: 'log10(100)', description: '常用对数（以10为底）' },
+            { name: 'log2', usage: 'log2(x)', example: 'log2(8)', description: '以2为底的对数' }
+          ],
+          '舍入与绝对值': [
+            { name: 'round', usage: 'round(x)', example: 'round(3.14159)', description: '四舍五入到最接近的整数' },
+            { name: 'floor', usage: 'floor(x)', example: 'floor(3.7)', description: '向下取整' },
+            { name: 'ceil', usage: 'ceil(x)', example: 'ceil(3.2)', description: '向上取整' },
+            { name: 'abs', usage: 'abs(x)', example: 'abs(-5)', description: '绝对值函数' }
+          ],
+          '其他函数': [
+            { name: 'pi', usage: 'pi', example: 'pi', description: '圆周率π，约等于3.14159' },
+            { name: 'e', usage: 'e', example: 'e', description: '自然常数e，约等于2.71828' }
+          ]
+        };
+        return functions[category] || [];
+      };
+    },
+    // 获取分类描述
+    getCategoryDescription() {
+      return (category) => {
+        const descriptions = {
+          '基本数学': '基本数学运算和常用函数',
+          '三角函数': '三角函数和反三角函数',
+          '指数对数': '指数函数和对数函数',
+          '舍入与绝对值': '数值处理和舍入函数',
+          '其他函数': '数学常数和其他特殊函数'
+        };
+        return descriptions[category] || '';
+      };
     }
   },
   watch: {
@@ -844,7 +1021,6 @@ export default {
     // 监听填空公式变化
     'blanks': {
       handler() {
-        this.calculateAnswers();
         this.updateAnswer();
       },
       deep: true
@@ -914,7 +1090,12 @@ export default {
         
         // 设置已选知识点
         this.selectedKnowledgeIds = this.template.knowledge_ids;
-        this.updateSelectedKnowledgeList();
+        
+        // 等待知识点数据加载完成后再更新
+        setTimeout(() => {
+          this.updateSelectedKnowledgeList();
+          this.updateTreeCheckedNodes();
+        }, 100);
         
         // 初始化填空数据
         this.updateBlanksFromContent();
@@ -1086,6 +1267,11 @@ export default {
     
     // 从内容更新填空数组
     updateBlanksFromContent() {
+      if (!this.template.template_content) {
+        this.blanks = [];
+        return;
+      }
+      
       const blankCount = this.blankCount;
       
       if (blankCount === 0) {
@@ -1114,14 +1300,151 @@ export default {
           // 保留原有的答案公式，如果有的话
           const existingFormula = i < formulaList.length ? formulaList[i] : '';
           newBlanks.push({
-            formula: existingFormula
+            formula: existingFormula,
+            errors: []  // 添加错误信息数组
           });
         }
         this.blanks = newBlanks;
       }
       
-      // 更新答案
-      this.updateAnswer();
+      // 延迟更新答案
+      this.$nextTick(() => {
+        this.updateAnswer();
+      });
+    },
+    
+    // 清理公式字符串，移除全角字符和不可见字符
+    cleanFormulaString(formula) {
+      if (!formula) return '';
+      
+      // 1. 移除所有不可见控制字符（零宽空格、零宽连接符等）
+      let cleaned = formula.replace(/[\u200B-\u200D\uFEFF\u00A0]/g, '');
+      
+      // 2. 将全角字符转换为半角字符
+      // 全角空格 -> 半角空格
+      cleaned = cleaned.replace(/\u3000/g, ' ');
+      // 全角字母、数字、符号 -> 半角
+      cleaned = cleaned.replace(/[\uFF01-\uFF5E]/g, function(ch) {
+        return String.fromCharCode(ch.charCodeAt(0) - 0xFEE0);
+      });
+      
+      // 3. 移除多余的空格（保留必要的空格）
+      cleaned = cleaned.replace(/\s+/g, ' ').trim();
+      
+      return cleaned;
+    },
+    
+    // 验证公式
+    validateFormula(formula, index) {
+      const errors = [];
+      
+      if (!formula || formula.trim() === '') {
+        return errors; // 空公式不验证
+      }
+      
+      // 先清理字符串
+      const cleanedFormula = this.cleanFormulaString(formula);
+      
+      // 检查是否包含中文字符
+      if (/[\u4e00-\u9fa5]/.test(cleanedFormula)) {
+        errors.push('公式中不能包含中文字符，请使用英文或数学符号');
+      }
+      
+      // 检查是否包含全角字符（清理后应该没有，但做二次检查）
+      const fullWidthChars = cleanedFormula.match(/[\uFF01-\uFF5E\u3000]/g);
+      if (fullWidthChars) {
+        errors.push(`检测到全角字符：${fullWidthChars.join('')}，请使用半角字符`);
+      }
+      
+      // 原有的验证逻辑（使用清理后的公式）
+      const functionNames = new Set([
+        'sqrt', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan',
+        'log', 'log10', 'log2', 'exp', 'abs', 'pow', 'round',
+        'floor', 'ceil', 'degrees', 'radians'
+      ]);
+      
+      const mathConstants = new Set(['pi', 'e']);
+      
+      // 获取参数名
+      const paramNames = this.template.parameter_rules.map(p => p.name);
+      const allValidNames = [...functionNames, ...mathConstants, ...paramNames];
+      
+      // 构建正则表达式匹配变量名
+      const variableRegex = new RegExp(
+        `\\b(${allValidNames.join('|')})\\b`, 
+        'g'
+      );
+      
+      // 移除所有合法变量名，检查剩余内容
+      let testFormula = cleanedFormula;
+      testFormula = testFormula.replace(variableRegex, '');
+      // 移除数字、小数点、运算符、括号
+      testFormula = testFormula.replace(/[0-9\.\s\+\-\*\/\^\(\)]/g, '');
+      
+      if (testFormula.length > 0) {
+        errors.push(`公式包含非法字符或未定义的变量：${testFormula}`);
+      }
+      
+      return errors;
+    },
+    
+    // 处理公式输入
+    handleFormulaInput(index) {
+      // 清除之前的定时器
+      if (this.formulaInputTimers[index]) {
+        clearTimeout(this.formulaInputTimers[index]);
+      }
+      
+      // 设置防抖，500ms后验证
+      this.formulaInputTimers[index] = setTimeout(() => {
+        const formula = this.blanks[index].formula;
+        if (formula && formula.trim()) {
+          // 先清理输入
+          const cleaned = this.cleanFormulaString(formula);
+          if (cleaned !== formula) {
+            // 如果清理后有变化，更新输入框
+            this.$set(this.blanks[index], 'formula', cleaned);
+          }
+          
+          // 验证公式
+          const errors = this.validateFormula(cleaned, index);
+          this.$set(this.blanks[index], 'errors', errors);
+          
+          // 如果有错误，显示第一个错误
+          if (errors.length > 0) {
+            console.warn(`公式${index + 1}错误:`, errors[0]);
+          }
+        } else {
+          this.$set(this.blanks[index], 'errors', []);
+        }
+        
+        // 重新计算答案
+        this.calculateAnswers();
+      }, 500);
+    },
+    
+    // 处理公式失去焦点
+    handleFormulaBlur(index) {
+      if (this.formulaInputTimers[index]) {
+        clearTimeout(this.formulaInputTimers[index]);
+      }
+      
+      const formula = this.blanks[index].formula;
+      if (formula && formula.trim()) {
+        const cleaned = this.cleanFormulaString(formula);
+        if (cleaned !== formula) {
+          this.$set(this.blanks[index], 'formula', cleaned);
+        }
+        
+        const errors = this.validateFormula(cleaned, index);
+        this.$set(this.blanks[index], 'errors', errors);
+        
+        if (errors.length > 0) {
+          this.$message.warning(`第${index + 1}个填空公式有误: ${errors[0]}`);
+        }
+      }
+      
+      this.calculateAnswers();
     },
     
     // 生成随机参数
@@ -1142,43 +1465,128 @@ export default {
       // 重新计算答案
       this.calculateAnswers();
     },
+
+    // 显示函数帮助对话框
+    showFunctionHelp() {
+      this.showFunctionDialog = true;
+    },
+    
+    // 选择函数分类
+    selectCategory(category) {
+      this.selectedCategory = category;
+    },
     
     // 计算所有填空答案
     calculateAnswers() {
       if (this.blankCount === 0 || !this.hasAnswers) {
         this.answerResults = [];
+        this.hasInfinityWarning = [];
         return;
       }
       
       const results = [];
-      this.blanks.forEach(blank => {
+      const infinityWarnings = [];
+      
+      this.blanks.forEach((blank, index) => {
         if (blank.formula && blank.formula.trim()) {
           try {
-            // 创建安全的计算函数
+            // 创建安全的计算环境
             const paramNames = Object.keys(this.previewData.parameters);
             const paramValues = Object.values(this.previewData.parameters);
             
-            // 导入math库
-            const mathCode = `const math = Math;`;
-            const funcCode = `return ${blank.formula}`;
+            // 定义可用的数学函数（直接使用，不要加math.前缀）
+            const mathFunctions = {
+              sqrt: Math.sqrt,
+              sin: Math.sin,
+              cos: Math.cos,
+              tan: Math.tan,
+              asin: Math.asin,
+              acos: Math.acos,
+              atan: Math.atan,
+              log: Math.log,
+              log10: Math.log10,
+              log2: Math.log2,
+              exp: Math.exp,
+              abs: Math.abs,
+              pow: Math.pow,
+              round: Math.round,
+              floor: Math.floor,
+              ceil: Math.ceil,
+              random: Math.random,
+              min: Math.min,
+              degrees: (x) => x * (180 / Math.PI),  // 弧度转角度
+              radians: (x) => x * (Math.PI / 180),  // 角度转弧度
+            };
             
-            // 使用Function构造函数避免eval的安全问题
-            const func = new Function(...paramNames, mathCode + funcCode);
-            const result = func(...paramValues);
+            // 定义常量
+            const constants = {
+              pi: Math.PI,
+              e: Math.E
+            };
+            
+            // 合并所有变量
+            const allNames = [
+              ...paramNames, 
+              ...Object.keys(mathFunctions), 
+              ...Object.keys(constants)
+            ];
+            
+            const allValues = [
+              ...paramValues, 
+              ...Object.values(mathFunctions), 
+              ...Object.values(constants)
+            ];
+            
+            // 构建函数
+            const func = new Function(...allNames, `return ${blank.formula};`);
+            const result = func(...allValues);
+            
+            // 检查是否为Infinity或NaN
+            let isInfinity = false;
+            if (typeof result === 'number') {
+              if (!isFinite(result) || isNaN(result)) {
+                isInfinity = true;
+              }
+            }
+            
+            infinityWarnings[index] = isInfinity;
             
             // 格式化结果
-            results.push(typeof result === 'number' ? 
-              result.toFixed(2) : String(result));
+            if (isInfinity) {
+              results.push('Infinity');
+            } else if (typeof result === 'number') {
+              // 如果是整数，不显示小数位
+              if (result === Math.floor(result)) {
+                results.push(result.toString());
+              } else {
+                // 保留4位小数，去掉末尾的0
+                const formatted = result.toFixed(4).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
+                results.push(formatted);
+              }
+            } else {
+              results.push(String(result));
+            }
           } catch (error) {
-            console.error('Formula calculation error:', error);
+            console.error('公式计算错误:', error, '公式:', blank.formula);
             results.push(null);
+            infinityWarnings[index] = false;
           }
         } else {
           results.push(null);
+          infinityWarnings[index] = false;
         }
       });
       
       this.answerResults = results;
+      this.hasInfinityWarning = infinityWarnings;
+      
+      // 如果有Infinity警告，显示提示
+      if (infinityWarnings.some(warning => warning)) {
+        this.$message.warning({
+          message: '检测到可能的分母为0情况，导致计算结果为无穷大(Infinity)。建议调整参数范围，避免0作为分母。',
+          duration: 5000
+        });
+      }
     },
     
     // 刷新预览
@@ -1243,61 +1651,78 @@ export default {
           return;
         }
         
+        // 检查公式错误
+        let hasFormulaErrors = false;
+        for (let i = 0; i < this.blanks.length; i++) {
+          const blank = this.blanks[i];
+          if (blank.errors && blank.errors.length > 0) {
+            this.$message.error(`第${i + 1}个填空公式有误: ${blank.errors[0]}`);
+            hasFormulaErrors = true;
+          }
+        }
+        if (hasFormulaErrors) {
+          return;
+        }
+        
         // 验证所有答案公式都能正确计算
         if (this.answerResults.some(result => result === null)) {
           this.$message.error('部分公式计算有误，请检查公式语法');
           return;
         }
         
-        // 验证公式中使用的参数是否都在参数规则中定义
-        const paramNameSet = new Set(paramNames);
-        const functionNames = new Set(['sqrt', 'sin', 'cos', 'tan', 'log', 'log10', 'exp', 'abs', 'pow', 'round', 'int', 'float']);
-        const mathConstants = new Set(['pi', 'e']);
-        
-        for (const blank of this.blanks) {
-          if (blank.formula) {
-            // 提取公式中的变量名
-            const variablePattern = /[a-zA-Z_][a-zA-Z0-9_]*/g;
-            const matches = blank.formula.match(variablePattern) || [];
-            
-            for (const variable of matches) {
-              if (!paramNameSet.has(variable) && !functionNames.has(variable) && !mathConstants.has(variable)) {
-                this.$message.error(`公式 "${blank.formula}" 中使用了未定义的参数 "${variable}"`);
-                return;
-              }
-            }
-          }
+        // 检查是否有Infinity结果
+        if (this.hasInfinityWarning.some(warning => warning)) {
+          this.$confirm('检测到可能的分母为0情况，这会导致计算结果为无穷大(Infinity)。是否继续保存？建议调整参数范围避免0作为分母。', '警告', {
+            confirmButtonText: '继续保存',
+            cancelButtonText: '取消',
+            type: 'warning'
+          }).then(() => {
+            this.doSaveTemplate();
+          }).catch(() => {
+            this.$message.info('已取消保存');
+          });
+        } else {
+          this.doSaveTemplate();
         }
         
-        // 构建答案公式数组
-        const answerFormulas = this.blanks.map(blank => blank.formula);
-        
-        // 构建提交数据
-        const submitData = {
-          template_content: this.template.template_content,
-          parameter_rules: this.template.parameter_rules,
-          correct_answer_formula: answerFormulas,
-          difficulty: this.template.difficulty || 3,
-          knowledge_ids: this.selectedKnowledgeIds,
-          knowledge_names: this.template.knowledge_names || [],
-          question_image: this.template.question_image || '',
-          remark: this.template.remark || '',
-          title: this.template.title || ''
-        };
-        
-        console.log('提交数据:', submitData);
-        
-        // 从存储中获取用户ID
-        const userId = this.getUserId();
-        
-        if (!userId) {
-          this.$message.error('用户ID不存在，请重新登录');
-          this.$router.push('/login');
-          return;
-        }
-        
-        this.saving = true;
-        
+      } catch (error) {
+        console.error('保存失败:', error);
+        this.$message.error(`保存失败: ${error.message}`);
+      }
+    },
+    
+    // 执行保存模板
+    async doSaveTemplate() {
+      // 构建答案公式数组
+      const answerFormulas = this.blanks.map(blank => blank.formula);
+      
+      // 构建提交数据
+      const submitData = {
+        template_content: this.template.template_content,
+        parameter_rules: this.template.parameter_rules,
+        correct_answer_formula: answerFormulas,
+        difficulty: this.template.difficulty || 3,
+        knowledge_ids: this.selectedKnowledgeIds,
+        knowledge_names: this.template.knowledge_names || [],
+        question_image: this.template.question_image || '',
+        remark: this.template.remark || '',
+        title: this.template.title || ''
+      };
+      
+      console.log('提交数据:', submitData);
+      
+      // 从存储中获取用户ID
+      const userId = this.getUserId();
+      
+      if (!userId) {
+        this.$message.error('用户ID不存在，请重新登录');
+        this.$router.push('/login');
+        return;
+      }
+      
+      this.saving = true;
+      
+      try {
         // 调用后端API更新模板
         const response = await this.$axios.put(`/blank-random/update/${this.templateId}`, submitData, {
           params: { uid: userId }
@@ -1523,6 +1948,24 @@ export default {
       this.formulaText = example;
     },
     
+    // 插入函数示例
+    insertFunctionExample(example) {
+      // 找到第一个有空公式的填空
+      const blankIndex = this.blanks.findIndex(blank => !blank.formula || !blank.formula.trim());
+      if (blankIndex !== -1) {
+        this.$set(this.blanks[blankIndex], 'formula', example);
+        this.updateAnswer();
+        this.$message.success(`已插入公式到填空 ${blankIndex + 1}`);
+      } else if (this.blanks.length > 0) {
+        // 如果没有空填空，插入到第一个填空
+        this.$set(this.blanks[0], 'formula', example);
+        this.updateAnswer();
+        this.$message.success('已插入公式到填空 1');
+      } else {
+        this.$message.warning('当前没有填空位置，请先插入填空');
+      }
+    },
+    
     // 更新答案
     updateAnswer() {
       // 构建答案公式数组
@@ -1574,6 +2017,7 @@ export default {
 $${formula}\$\$</span>`;
         }
       });
+      
       // 处理行内公式：$...$
       content = content.replace(/\$([^$]+)\$/g, (match, formula) => {
         try {
@@ -1619,36 +2063,58 @@ $${formula}\$\$</span>`;
       }
     },
     
-    // 图片上传方法
+    // 图片上传前的验证
     beforeImageUpload(file) {
-      const isImage = file.type.startsWith('image/');
-      const isLt2M = file.size / 1024 / 1024 < 2;
-      
-      if (!isImage) {
-        this.$message.error('只能上传图片文件!');
-      }
-      if (!isLt2M) {
-        this.$message.error('上传图片大小不能超过 2MB!');
-      }
-      return isImage && isLt2M;
+      return new Promise((resolve, reject) => {
+        const allowedTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+        if (!allowedTypes.includes(file.type)) {
+          this.$message.error('只支持 JPG、PNG、GIF、WEBP 格式的图片');
+          reject(new Error('文件格式不支持'));
+          return;
+        }
+        
+        const maxSize = 2 * 1024 * 1024; // 2MB
+        if (file.size > maxSize) {
+          this.$message.error('图片大小不能超过 2MB');
+          reject(new Error('文件大小超过限制'));
+          return;
+        }
+        
+        resolve(false); // 返回 false 阻止自动上传
+      });
     },
-    
+
+    // 上传成功回调
     handleImageSuccess(response, file) {
-      // 模拟上传成功，返回图片URL
-      const imageUrl = response && response.url ? response.url : 
-        URL.createObjectURL(file.raw);
-      this.template.question_image = imageUrl;
-      this.$message.success('图片上传成功');
+      console.log('图片上传成功回调:', response);
+      
+      if (response && response.url) {
+        this.template.question_image = response.url;
+        this.$message.success('图片上传成功');
+      } else {
+        console.error('上传响应格式异常:', response);
+        this.$message.error('上传失败：无法获取图片URL');
+      }
     },
-    
-    handleImageError(error) {
-      console.error('Image upload error:', error);
-      this.$message.error('图片上传失败');
+
+    // 上传失败回调
+    handleImageError(error, file, fileList) {
+      console.error('图片上传失败回调:', error);
+      let errorMessage = '图片上传失败';
+      if (error && error.message) {
+        errorMessage += ': ' + error.message;
+      }
+      this.$message.error(errorMessage);
     },
-    
+
+    // 移除图片
     handleImageRemove() {
       this.template.question_image = '';
-      this.$message.success('图片已移除');
+      this.$message({
+        message: '已移除图片',
+        type: 'info',
+        duration: 2000
+      });
     }
   },
   
@@ -1658,6 +2124,11 @@ $${formula}\$\$</span>`;
       this.editorRef.destroy();
       this.editorRef = null;
     }
+    
+    // 清除所有定时器
+    this.formulaInputTimers.forEach(timer => {
+      if (timer) clearTimeout(timer);
+    });
   }
 };
 </script>
@@ -2025,6 +2496,10 @@ $${formula}\$\$</span>`;
   margin-top: 20px;
 }
 
+.input-hint {
+  margin-bottom: 20px;
+}
+
 .blank-item {
   margin-bottom: 20px;
   padding: 20px;
@@ -2062,10 +2537,16 @@ $${formula}\$\$</span>`;
   font-size: 12px;
 }
 
-.blank-operations {
+.formula-error {
+  color: #f56c6c;
+  font-size: 12px;
+  padding: 5px 10px;
+  background-color: #fef0f0;
+  border-radius: 4px;
+  border-left: 4px solid #f56c6c;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 5px;
 }
 
 .formula-editor {
@@ -2074,6 +2555,10 @@ $${formula}\$\$</span>`;
 
 .formula-input {
   margin-bottom: 10px;
+}
+
+.formula-input.has-error >>> .el-textarea__inner {
+  border-color: #f56c6c;
 }
 
 .formula-tip {
@@ -2104,6 +2589,7 @@ $${formula}\$\$</span>`;
   border-radius: 6px;
   padding: 12px;
   border: 1px solid #b3e0ff;
+  margin-top: 10px;
 }
 
 .preview-label {
@@ -2129,6 +2615,19 @@ $${formula}\$\$</span>`;
   font-size: 14px;
   color: #F56C6C;
   font-style: italic;
+}
+
+.infinity-warning {
+  margin-top: 10px;
+  padding: 8px 12px;
+  background-color: #fef0f0;
+  border-radius: 4px;
+  border-left: 4px solid #f56c6c;
+  font-size: 12px;
+  color: #f56c6c;
+  display: flex;
+  align-items: center;
+  gap: 5px;
 }
 
 .blanks-summary {
@@ -2435,6 +2934,16 @@ $${formula}\$\$</span>`;
   margin: 0;
   font-size: 12px;
   color: #909399;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.infinity-tip {
+  margin-top: 10px;
+  font-size: 12px;
+  color: #f56c6c;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2780,6 +3289,224 @@ $${formula}\$\$</span>`;
 .knowledge-tip i {
   margin-right: 4px;
   color: #409EFF;
+}
+
+/* 函数帮助对话框样式 */
+.function-help-dialog .el-dialog__body {
+  padding: 0;
+}
+
+.function-help-container {
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: 20px;
+}
+
+.function-categories {
+  margin-bottom: 20px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.category-tag {
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.category-tag:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.function-category-section {
+  margin-bottom: 30px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid #eee;
+}
+
+.function-category-section:last-child {
+  border-bottom: none;
+}
+
+.function-category-section h3 {
+  color: #409EFF;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.category-description {
+  color: #666;
+  font-size: 13px;
+  margin-bottom: 15px;
+  line-height: 1.5;
+}
+
+.functions-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 15px;
+  margin-top: 15px;
+}
+
+.function-item {
+  background: #f8f9fa;
+  border-radius: 8px;
+  padding: 15px;
+  border-left: 4px solid #409EFF;
+  transition: all 0.3s ease;
+  cursor: pointer;
+}
+
+.function-item:hover {
+  background: #f0f7ff;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(64, 158, 255, 0.1);
+}
+
+.function-name {
+  font-weight: bold;
+  color: #409EFF;
+  font-size: 15px;
+  margin-bottom: 5px;
+}
+
+.function-usage {
+  font-family: 'Consolas', 'Monaco', monospace;
+  color: #E6A23C;
+  font-size: 13px;
+  margin-bottom: 8px;
+  background: #fdf6ec;
+  padding: 4px 8px;
+  border-radius: 4px;
+  display: inline-block;
+}
+
+.function-example {
+  font-size: 12px;
+  color: #666;
+  margin-bottom: 8px;
+  line-height: 1.5;
+}
+
+.function-example code {
+  background: #fff;
+  padding: 2px 6px;
+  border-radius: 3px;
+  color: #F56C6C;
+  font-weight: bold;
+}
+
+.function-description {
+  font-size: 12px;
+  color: #999;
+  line-height: 1.4;
+}
+
+/* 使用示例部分 */
+.usage-examples-section {
+  margin-top: 30px;
+  margin-bottom: 30px;
+}
+
+.usage-examples-section h3 {
+  color: #67C23A;
+  margin-bottom: 15px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.examples-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 15px;
+}
+
+.example-item {
+  background: #f0f9eb;
+  border-radius: 8px;
+  padding: 15px;
+  border: 1px solid #e1f3d8;
+  transition: all 0.3s ease;
+  cursor: pointer;
+}
+
+.example-item:hover {
+  background: #e1f3d8;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(103, 194, 58, 0.1);
+}
+
+.example-title {
+  font-weight: bold;
+  color: #67C23A;
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+
+.example-code {
+  font-family: 'Consolas', 'Monaco', monospace;
+  color: #333;
+  font-size: 13px;
+  margin-bottom: 8px;
+  background: white;
+  padding: 8px 10px;
+  border-radius: 4px;
+  border-left: 3px solid #67C23A;
+  overflow-x: auto;
+}
+
+.example-description {
+  font-size: 12px;
+  color: #666;
+  line-height: 1.4;
+}
+
+/* 注意事项部分 */
+.usage-notes {
+  background: #fef0f0;
+  border-radius: 8px;
+  padding: 20px;
+  border-left: 4px solid #F56C6C;
+  margin-top: 20px;
+}
+
+.usage-notes h3 {
+  color: #F56C6C;
+  margin-bottom: 15px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.notes-content p {
+  margin-bottom: 10px;
+  line-height: 1.6;
+  color: #666;
+}
+
+.notes-content ul {
+  margin-left: 20px;
+  margin-top: 5px;
+  margin-bottom: 10px;
+}
+
+.notes-content li {
+  margin-bottom: 5px;
+  color: #666;
+  font-size: 13px;
+}
+
+.notes-content code {
+  background: #fff;
+  padding: 2px 6px;
+  border-radius: 3px;
+  color: #F56C6C;
+  font-weight: bold;
+  font-size: 12px;
 }
 
 /* 响应式设计 */

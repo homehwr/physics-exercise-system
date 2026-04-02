@@ -49,6 +49,10 @@
         <p>老师您好！请使用电脑端管理系统</p>
         <van-button type="primary" size="small" @click="redirectToTeacherSystem">前往管理系统</van-button>
       </div>
+      <div class="teacher-redirect" v-else-if="isLoggedIn && userInfo.duty == 2">
+        <p>管理员您好！请使用电脑端管理系统</p>
+        <van-button type="primary" size="small" @click="redirectToTeacherSystem">前往管理系统</van-button>
+      </div>
     </div>
     
     <!-- 主内容区 -->
