@@ -338,19 +338,28 @@
           <!-- 图片上传区域 -->
           <el-form-item label="题目配图（可选）" class="form-item-enhanced">
             <div class="image-upload-section">
+              <!-- 添加上传方式提示 -->
+              <div class="upload-tips">
+                <p><i class="el-icon-info"></i> 支持：点击上传 | 拖拽上传 | 复制图片后粘贴上传</p>
+              </div>
+              
               <el-upload
                 class="image-uploader"
-                action="/api/upload"
+                action="https://gnnuhwr.cloud/api/upload/image"
                 :show-file-list="false"
                 :before-upload="beforeImageUpload"
                 :on-success="handleImageSuccess"
                 :on-error="handleImageError"
+                drag
+                accept=".jpg,.jpeg,.png,.gif,.webp,.bmp"
+                :multiple="false"
               >
                 <img v-if="template.question_image" :src="template.question_image" class="uploaded-image">
                 <div v-else class="uploader-placeholder">
-                  <i class="el-icon-plus"></i>
-                  <div class="upload-text">点击上传图片</div>
+                  <i class="el-icon-upload"></i>
+                  <div class="upload-text">点击或拖拽图片到此处上传</div>
                   <div class="upload-tip">支持 JPG、PNG 格式，不超过 2MB</div>
+                  <div class="upload-tip">也可在复制图片后直接粘贴</div>
                 </div>
               </el-upload>
               
@@ -1058,6 +1067,9 @@ export default {
     
     // 加载模板数据
     this.loadTemplateData();
+
+    // 监听剪贴板粘贴事件
+    this.initClipboardListener();
   },
   
   methods: {
@@ -2180,7 +2192,126 @@ $${formula}\$\$</span>`;
         type: 'info',
         duration: 2000
       });
-    }
+    },
+
+    // 初始化剪贴板监听
+    initClipboardListener() {
+      // 监听整个页面的粘贴事件
+      document.addEventListener('paste', this.handlePasteEvent);
+    },
+
+    // 移除剪贴板监听
+    removeClipboardListener() {
+      document.removeEventListener('paste', this.handlePasteEvent);
+    },
+
+    // 处理剪贴板粘贴事件
+    async handlePasteEvent(event) {
+      try {
+        // 检查是否有图片数据
+        const clipboardData = event.clipboardData || window.clipboardData;
+        if (!clipboardData) return;
+        
+        const items = clipboardData.items;
+        let hasImage = false;
+        
+        // 遍历剪贴板项，查找图片
+        for (let i = 0; i < items.length; i++) {
+          if (items[i].type.indexOf('image') !== -1) {
+            hasImage = true;
+            
+            // 获取图片文件
+            const file = items[i].getAsFile();
+            if (file) {
+              // 验证图片
+              const isValid = await this.validatePastedImage(file);
+              if (isValid) {
+                // 上传图片
+                await this.uploadPastedImage(file);
+                event.preventDefault(); // 阻止默认粘贴行为
+                return;
+              }
+            }
+            break;
+          }
+        }
+        
+        // 如果剪贴板中有文字，不要阻止默认行为
+        if (!hasImage) {
+          return;
+        }
+        
+      } catch (error) {
+        console.error('处理剪贴板粘贴失败:', error);
+        this.$message.error('粘贴图片失败: ' + error.message);
+      }
+    },
+
+    // 验证粘贴的图片
+    validatePastedImage(file) {
+      return new Promise((resolve, reject) => {
+        // 验证文件类型
+        const allowedTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+        if (!allowedTypes.includes(file.type)) {
+          this.$message.error('只支持 JPG、PNG、GIF、WEBP 格式的图片');
+          reject(new Error('文件格式不支持'));
+          return;
+        }
+        
+        // 验证文件大小
+        const maxSize = 2 * 1024 * 1024; // 2MB
+        if (file.size > maxSize) {
+          this.$message.error('图片大小不能超过 2MB');
+          reject(new Error('文件大小超过限制'));
+          return;
+        }
+        
+        resolve(true);
+      });
+    },
+
+    // 上传粘贴的图片
+    async uploadPastedImage(file) {
+      try {
+        // 显示上传提示
+        this.$message({
+          message: '正在上传粘贴的图片...',
+          type: 'info',
+          duration: 3000
+        });
+        
+        // 创建FormData
+        const formData = new FormData();
+        formData.append('file', file);
+        
+        // 使用与el-upload相同的上传接口
+        const response = await this.$axios.post('https://gnnuhwr.cloud/api/upload/image', formData, {
+          headers: {
+            'Content-Type': 'multipart/form-data'
+          }
+        });
+        
+        if (response && response.data && response.data.url) {
+          // 设置图片URL
+          this.template.question_image = response.data.url;
+          this.$message.success('图片上传成功！');
+          
+          // 显示成功通知
+          this.$notify({
+            title: '上传成功',
+            message: '已成功从剪切板上传图片',
+            type: 'success',
+            duration: 3000
+          });
+        } else {
+          throw new Error('无法获取图片URL');
+        }
+        
+      } catch (error) {
+        console.error('上传粘贴图片失败:', error);
+        this.$message.error('上传失败: ' + (error.response?.data?.message || error.message));
+      }
+    },
   },
   
   // 组件销毁前销毁编辑器
@@ -2194,6 +2325,9 @@ $${formula}\$\$</span>`;
     this.formulaInputTimers.forEach(timer => {
       if (timer) clearTimeout(timer);
     });
+
+    // 移除剪贴板监听
+    this.removeClipboardListener();
   }
 };
 </script>
@@ -2466,24 +2600,71 @@ $${formula}\$\$</span>`;
 /* 图片上传样式 */
 .image-upload-section {
   margin-top: 10px;
+  position: relative;
 }
 
 .image-uploader {
-  border: 2px dashed #d9d9d9;
+  width: 100%;
+  max-width: 400px;
+  height: 250px; /* 稍微增加高度以适应拖拽区域 */
+  position: relative;
+}
+
+/* 拖拽上传区域样式 */
+.image-uploader >>> .el-upload {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.image-uploader >>> .el-upload-dragger {
+  width: 100%;
+  height: 100%;
+  border: 2px dashed #dcdfe6;
   border-radius: 8px;
   cursor: pointer;
   position: relative;
   overflow: hidden;
-  width: 100%;
-  max-width: 400px;
-  height: 200px;
   transition: all 0.3s ease;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background-color: #fafafa;
+  box-sizing: border-box;
+}
+
+.image-uploader >>> .el-upload-dragger:hover {
+  border-color: #409EFF;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(64, 158, 255, 0.1);
+}
+
+.image-uploader >>> .el-upload-dragger.is-dragover {
+  border-color: #67C23A;
+  background-color: rgba(103, 194, 58, 0.05);
+  animation: pulse 1.5s infinite;
 }
 
 .image-uploader:hover {
   border-color: #409EFF;
   transform: translateY(-2px);
   box-shadow: 0 4px 12px rgba(64, 158, 255, 0.1);
+}
+
+@keyframes pulse {
+  0% {
+    border-color: #67C23A;
+    box-shadow: 0 0 0 0 rgba(103, 194, 58, 0.2);
+  }
+  50% {
+    border-color: #67C23A;
+    box-shadow: 0 0 0 10px rgba(103, 194, 58, 0);
+  }
+  100% {
+    border-color: #67C23A;
+    box-shadow: 0 0 0 0 rgba(103, 194, 58, 0);
+  }
 }
 
 .uploaded-image {
@@ -2500,26 +2681,39 @@ $${formula}\$\$</span>`;
   justify-content: center;
   height: 100%;
   color: #8c939d;
-  gap: 10px;
+  gap: 12px;
+  padding: 20px;
+  text-align: center;
+  box-sizing: border-box;
 }
 
 .uploader-placeholder i {
-  font-size: 36px;
+  font-size: 48px;
   color: #c0c4cc;
+  transition: all 0.3s ease;
+}
+
+.image-uploader:hover .uploader-placeholder i {
+  color: #409EFF;
+  transform: scale(1.1);
 }
 
 .upload-text {
   font-size: 16px;
   font-weight: 500;
+  color: #606266;
+  margin-bottom: 5px;
 }
 
 .upload-tip {
   font-size: 12px;
   color: #909399;
+  line-height: 1.4;
 }
 
 .image-actions {
-  margin-top: 10px;
+  margin-top: 15px;
+  text-align: center;
 }
 
 /* 答案设置样式 */

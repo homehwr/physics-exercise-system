@@ -188,7 +188,7 @@
           style="width: 100%"
           class="question-table"
         >
-          <el-table-column
+          <!-- <el-table-column
             prop="id"
             label="ID"
             width="80"
@@ -198,6 +198,10 @@
             <template slot-scope="scope">
               <span class="id-column">{{ scope.row.id }}</span>
             </template>
+          </el-table-column> -->
+          <el-table-column
+            type="index"
+            width="40">
           </el-table-column>
           
           <el-table-column
@@ -400,16 +404,16 @@
         
         <!-- 分页组件 -->
         <div class="pagination-container" v-if="pagination.total > 0">
-          <el-pagination
-            background
-            layout="total, sizes, prev, pager, next, jumper"
-            :current-page="pagination.page"
-            :page-sizes="[10, 20, 50, 100]"
-            :page-size="pagination.pageSize"
-            :total="pagination.total"
-            @size-change="handleSizeChange"
-            @current-change="handlePageChange"
-          />
+        <el-pagination
+          background
+          layout="total, sizes, prev, pager, next, jumper"
+          :current-page="pagination.page"
+          :page-sizes="[10, 20, 50, 100]"
+          :page-size="pagination.pageSize"
+          :total="pagination.total"
+          @size-change="handleSizeChange"
+          @current-change="handlePageChange"
+        />
         </div>
       </el-card>
     </div>
@@ -833,12 +837,44 @@ export default {
           },
           params
         });
-        console.log(response.data);
-        this.tableData = response.data || [];
-        this.pagination.total = response.headers['x-total-count'] || this.tableData.length;
+        
+        console.log('获取模板列表响应:', response.data);
+        
+        // 处理新的响应格式
+        if (response.data && typeof response.data === 'object' && 'data' in response.data) {
+          // 新格式：{ data: [], total: 100, page: 1, page_size: 20 }
+          this.tableData = response.data.data || [];
+          this.pagination.total = response.data.total || 0;
+          this.pagination.page = response.data.page || 1;
+          this.pagination.pageSize = response.data.page_size || 20;
+        } else if (Array.isArray(response.data)) {
+          // 旧格式：直接返回数组
+          this.tableData = response.data;
+          this.pagination.total = response.headers['x-total-count'] || this.tableData.length;
+        } else {
+          // 其他情况
+          this.tableData = [];
+          this.pagination.total = 0;
+        }
         
       } catch (error) {
         console.error('获取模板列表失败:', error);
+        
+        // 错误处理
+        if (error.response) {
+          if (error.response.status === 401) {
+            this.$message.error('未授权，请重新登录');
+            this.$router.push('/login');
+            return;
+          } else if (error.response.status === 403) {
+            this.$message.error('没有权限访问此功能');
+            return;
+          } else if (error.response.data && error.response.data.detail) {
+            this.$message.error(`获取失败: ${error.response.data.detail}`);
+            return;
+          }
+        }
+        
         this.$message.error('获取模板列表失败，请检查网络连接');
         this.tableData = [];
         this.pagination.total = 0;
@@ -883,6 +919,7 @@ export default {
     // 分页大小变化
     handleSizeChange(size) {
       this.pagination.pageSize = size;
+      this.pagination.page = 1;
       this.fetchTemplates();
     },
     
