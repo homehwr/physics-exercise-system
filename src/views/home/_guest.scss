@@ -1,0 +1,180 @@
+// ============================================================
+// 未登录引导区：欢迎卡 / 登录权益 / 系统特色
+// 约束：仅当未登录或非学生角色时渲染；全部为静态展示，无接口依赖。
+// ============================================================
+@use "variables" as *;
+
+.login-guide {
+  margin-top: 4px;
+}
+
+.guide-card,
+.benefits-card,
+.features-showcase {
+  @include card;
+}
+
+// ---------- 欢迎卡 ----------
+.guide-header {
+  display: flex;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.guide-icon {
+  @include icon-tile(48px);
+
+  margin-right: 12px;
+  background: $primary-soft;
+  color: $primary;
+}
+
+.guide-header h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: $text;
+}
+
+// 卖点列表：圆点前缀替代默认无序样式
+.guide-content p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 5px 0;
+  font-size: 14px;
+  line-height: 1.7;
+  color: $text-2;
+}
+
+.guide-content p::before {
+  content: "";
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: $primary;
+}
+
+.guide-features {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.feature-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  font-size: 13px;
+  font-weight: 500;
+  color: $text;
+  background: $surface;
+  border: 1px solid $line;
+  border-radius: 10px;
+}
+
+// ---------- 登录后您可以 ----------
+.card-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 12px;
+  font-size: 16px;
+  font-weight: 600;
+  color: $text;
+}
+
+.card-title .section-icon {
+  background: $danger-soft;
+  color: $danger;
+}
+
+.benefits-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.benefits-list li {
+  position: relative;
+  padding: 5px 0 5px 20px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: $text-2;
+}
+
+.benefits-list li::before {
+  content: "✓";
+  position: absolute;
+  left: 0;
+  font-weight: 700;
+  color: $success;
+}
+
+// ---------- 系统特色 ----------
+.features-showcase .card-title .section-icon {
+  background: $primary-soft;
+  color: $primary;
+}
+
+.features-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+// 手机端：横向卡片（图标在左）；桌面端在 _responsive.scss 切成三列纵向
+.feature-showcase {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  background: $surface;
+  border: 1px solid $line;
+  border-radius: $radius-md;
+  transition: transform $duration $ease, box-shadow $duration $ease;
+}
+
+.feature-showcase:hover {
+  transform: translateY(-2px);
+  background: #fff;
+  box-shadow: $shadow-sm;
+}
+
+.feature-showcase-icon {
+  @include icon-tile(44px);
+}
+
+.feature-showcase-icon.primary {
+  background: $primary-soft;
+  color: $primary;
+}
+
+.feature-showcase-icon.success {
+  background: $success-soft;
+  color: $success;
+}
+
+.feature-showcase-icon.warning {
+  background: $warning-soft;
+  color: $warning;
+}
+
+.feature-showcase h4 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+  color: $text;
+}
+
+.feature-showcase p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: $text-3;
+}

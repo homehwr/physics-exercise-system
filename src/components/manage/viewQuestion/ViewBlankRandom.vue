@@ -171,12 +171,33 @@
           <div class="table-actions">
             <el-button
               size="small"
-              icon="el-icon-download"
-              @click="exportData"
-              :disabled="tableData.length === 0"
+              icon="el-icon-upload2"
+              @click="openImportDialog"
             >
-              导出
+              导入
             </el-button>
+            <el-dropdown
+              trigger="click"
+              @command="handleExportCommand"
+              style="margin-left: 10px;"
+            >
+              <el-button
+                size="small"
+                icon="el-icon-download"
+                :loading="exporting"
+                :disabled="tableData.length === 0"
+              >
+                导出<i class="el-icon-arrow-down el-icon--right"></i>
+              </el-button>
+              <el-dropdown-menu slot="dropdown">
+                <el-dropdown-item command="all" icon="el-icon-download">
+                  导出全部（当前筛选条件）
+                </el-dropdown-item>
+                <el-dropdown-item command="page" icon="el-icon-document">
+                  仅导出本页（{{ tableData.length }} 条）
+                </el-dropdown-item>
+              </el-dropdown-menu>
+            </el-dropdown>
           </div>
         </div>
         
@@ -673,6 +694,93 @@
     <div v-if="quickAssessmentStatsVisible" class="quick-assessment-stats-page">
       <!-- 这里可以跳转到单独的路由页面，为了简化，这里用弹窗替代 -->
     </div>
+
+    <!-- 导入模板对话框 -->
+    <el-dialog
+      title="导入随机参数题目"
+      :visible.sync="importDialogVisible"
+      width="620px"
+      :close-on-click-modal="false"
+      append-to-body
+      @close="resetImportDialog"
+    >
+      <el-alert
+        type="info"
+        :closable="false"
+        show-icon
+        title="支持本系统「导出」功能生成的 .json 文件"
+        description="导入时会自动校验题目内容、参数规则与答案公式；不存在的知识点会被自动忽略。"
+        style="margin-bottom: 16px;"
+      />
+
+      <el-form label-width="110px" size="small">
+        <el-form-item label="选择文件">
+          <el-upload
+            ref="importUpload"
+            action=""
+            :auto-upload="false"
+            :limit="1"
+            accept=".json,application/json"
+            :on-change="handleImportFileChange"
+            :on-remove="handleImportFileRemove"
+            :file-list="importFileList"
+          >
+            <el-button size="small" icon="el-icon-folder-opened">选择 JSON 文件</el-button>
+            <div slot="tip" class="el-upload__tip">
+              仅支持 .json 文件，请选择由本系统导出的题目模板文件
+            </div>
+          </el-upload>
+        </el-form-item>
+
+        <el-form-item label="重名处理">
+          <el-radio-group v-model="importMode">
+            <el-radio label="skip">跳过（保留现有）</el-radio>
+            <el-radio label="update">更新（覆盖同名）</el-radio>
+            <el-radio label="create">始终新建</el-radio>
+          </el-radio-group>
+        </el-form-item>
+
+        <el-form-item label="解析结果" v-if="importParseMessage">
+          <div :class="importParseError ? 'import-parse-error' : 'import-parse-ok'">
+            {{ importParseMessage }}
+          </div>
+          <ul v-if="importPreview.length" class="import-preview-list">
+            <li v-for="(item, index) in importPreview" :key="index">
+              {{ index + 1 }}. {{ item.title || '（未命名模板）' }}
+              <span class="import-preview-meta">
+                参数 {{ item.parameter_count }} 个 / 填空 {{ item.blank_count }} 处
+              </span>
+            </li>
+          </ul>
+        </el-form-item>
+      </el-form>
+
+      <div v-if="importResult" class="import-result">
+        <el-alert
+          :type="importResult.failed > 0 ? 'warning' : 'success'"
+          :closable="false"
+          :title="`导入完成：新建 ${importResult.created} 条，更新 ${importResult.updated} 条，跳过 ${importResult.skipped} 条，失败 ${importResult.failed} 条`"
+        />
+        <ul v-if="importResult.failedDetails && importResult.failedDetails.length" class="import-preview-list">
+          <li v-for="(item, index) in importResult.failedDetails" :key="index">
+            第 {{ item.index }} 条「{{ item.title || '未命名' }}」失败：{{ item.reason }}
+          </li>
+        </ul>
+      </div>
+
+      <span slot="footer" class="dialog-footer">
+        <el-button @click="importDialogVisible = false">关闭</el-button>
+        <el-button
+          type="primary"
+          icon="el-icon-upload2"
+          :loading="importing"
+          :disabled="importTemplates.length === 0"
+          @click="confirmImport"
+        >
+          开始导入（{{ importTemplates.length }}）
+        </el-button>
+      </span>
+    </el-dialog>
   </div>
 </template>
 
@@ -738,7 +846,19 @@ export default {
       quickPublishError: '',
       currentQuickAssessment: null,
       qrCodeUrl: null,
-      quickAssessmentStatsVisible: false
+      quickAssessmentStatsVisible: false,
+
+      // 导入模板相关
+      importDialogVisible: false,
+      importing: false,
+      exporting: false,
+      importFileList: [],
+      importTemplates: [],
+      importPreview: [],
+      importMode: 'skip',
+      importParseMessage: '',
+      importParseError: false,
+      importResult: null
     };
   },
   
@@ -991,19 +1111,222 @@ export default {
       }
     },
     
-    // 导出数据
-    exportData() {
-      const dataStr = JSON.stringify(this.tableData, null, 2);
-      const dataUri = 'data:application/json;charset=utf-8,' + encodeURIComponent(dataStr);
-      
-      const exportFileDefaultName = `随机参数题目模板_${this.formatDate(new Date(), 'filename')}.json`;
-      
-      const linkElement = document.createElement('a');
-      linkElement.setAttribute('href', dataUri);
-      linkElement.setAttribute('download', exportFileDefaultName);
-      linkElement.click();
-      
-      this.$message.success('数据导出成功');
+    // 导出数据（调用后端接口，导出包含参数规则与答案公式的完整模板）
+    async exportData(scope = 'all') {
+      this.exporting = true;
+
+      try {
+        const userId = this.getUserId();
+        const params = {};
+
+        if (scope === 'page') {
+          // 仅导出当前页
+          params.ids = this.tableData.map(item => item.id).join(',');
+        } else {
+          // 导出符合当前筛选条件的全部模板
+          if (this.searchForm.keyword) params.keyword = this.searchForm.keyword;
+          if (this.searchForm.difficulty) params.difficulty = this.searchForm.difficulty;
+          if (this.searchForm.status) params.status = this.searchForm.status;
+        }
+
+        const response = await this.$axios.get('/blank-random/export', {
+          headers: {
+            'X-User-ID': userId
+          },
+          params,
+          // 导出接口返回 JSON 文件，这里用 text 接收以便做错误提示
+          responseType: 'text'
+        });
+
+        let payload = response.data;
+        if (typeof payload === 'string') {
+          try {
+            payload = JSON.parse(payload);
+          } catch (e) {
+            payload = null;
+          }
+        }
+
+        // 后端异常时会返回 { detail: '...' }
+        if (payload && payload.detail && !payload.templates) {
+          throw new Error(payload.detail);
+        }
+        if (!payload || !Array.isArray(payload.templates)) {
+          throw new Error('导出内容格式不正确');
+        }
+
+        const dataStr = JSON.stringify(payload, null, 2);
+        const blob = new Blob([dataStr], { type: 'application/json;charset=utf-8' });
+        const url = window.URL.createObjectURL(blob);
+
+        const linkElement = document.createElement('a');
+        linkElement.href = url;
+        linkElement.setAttribute('download', this.resolveExportFilename(response.headers));
+        document.body.appendChild(linkElement);
+        linkElement.click();
+        document.body.removeChild(linkElement);
+        window.URL.revokeObjectURL(url);
+
+        this.$message.success(`已导出 ${payload.count} 道题目`);
+      } catch (error) {
+        console.error('导出失败:', error);
+        const detail = error.response?.data?.detail || error.message;
+        this.$message.error(`导出失败：${detail || '请稍后重试'}`);
+      } finally {
+        this.exporting = false;
+      }
+    },
+
+    // 导出菜单命令
+    handleExportCommand(command) {
+      this.exportData(command === 'page' ? 'page' : 'all');
+    },
+
+    // 解析下载文件名
+    resolveExportFilename(headers = {}) {
+      const disposition = headers['content-disposition'] || '';
+      const utf8Match = /filename\*=UTF-8''([^;]+)/i.exec(disposition);
+      if (utf8Match) {
+        try {
+          return decodeURIComponent(utf8Match[1]);
+        } catch (e) {
+          return utf8Match[1];
+        }
+      }
+      const normalMatch = /filename="?([^";]+)"?/i.exec(disposition);
+      if (normalMatch) return normalMatch[1];
+      return `随机参数题目模板_${this.formatDate(new Date(), 'filename')}.json`;
+    },
+
+    // ========== 导入模板 ==========
+
+    openImportDialog() {
+      this.importDialogVisible = true;
+      this.resetImportState();
+    },
+
+    resetImportState() {
+      this.importFileList = [];
+      this.importTemplates = [];
+      this.importPreview = [];
+      this.importResult = null;
+      this.importParseMessage = '';
+      this.importParseError = false;
+      if (this.$refs.importUpload) {
+        this.$refs.importUpload.clearFiles();
+      }
+    },
+
+    resetImportDialog() {
+      this.resetImportState();
+    },
+
+    // 选择文件后解析
+    handleImportFileChange(file) {
+      this.importResult = null;
+      const raw = file && file.raw;
+      if (!raw) return;
+
+      if (raw.size > 10 * 1024 * 1024) {
+        this.importParseError = true;
+        this.importParseMessage = '文件过大（超过 10MB）';
+        this.importTemplates = [];
+        this.importPreview = [];
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          let list = null;
+
+          if (Array.isArray(parsed)) {
+            list = parsed;
+          } else if (parsed && Array.isArray(parsed.templates)) {
+            list = parsed.templates;
+          }
+
+          if (!list) {
+            throw new Error('文件中没有找到题目列表（templates）');
+          }
+
+          this.importTemplates = list;
+          this.importPreview = list.slice(0, 8).map(item => ({
+            title: item && item.title,
+            parameter_count: Array.isArray(item && item.parameter_rules) ? item.parameter_rules.length : 0,
+            blank_count: item && item.template_content
+              ? (item.template_content.match(/_{6}/g) || []).length
+              : 0
+          }));
+          this.importParseError = false;
+          this.importParseMessage = `解析成功，共 ${list.length} 道题目${this.importPreview.length < list.length ? '（下方仅预览前 8 条）' : ''}`;
+        } catch (err) {
+          console.error('解析导入文件失败:', err);
+          this.importTemplates = [];
+          this.importPreview = [];
+          this.importParseError = true;
+          this.importParseMessage = `文件解析失败：${err.message}`;
+        }
+      };
+      reader.onerror = () => {
+        this.importParseError = true;
+        this.importParseMessage = '文件读取失败，请重试';
+      };
+      reader.readAsText(raw, 'utf-8');
+    },
+
+    handleImportFileRemove() {
+      this.importTemplates = [];
+      this.importPreview = [];
+      this.importParseMessage = '';
+      this.importParseError = false;
+      this.importResult = null;
+    },
+
+    // 确认导入
+    async confirmImport() {
+      if (this.importTemplates.length === 0) return;
+
+      this.importing = true;
+      this.importResult = null;
+
+      try {
+        const userId = this.getUserId();
+        const response = await this.$axios.post('/blank-random/import', {
+          templates: this.importTemplates,
+          duplicate_mode: this.importMode
+        }, {
+          headers: {
+            'X-User-ID': userId
+          }
+        });
+
+        const data = response.data || {};
+        if (data.success === false) {
+          throw new Error(data.message || '导入失败');
+        }
+
+        this.importResult = {
+          created: data.created || 0,
+          updated: data.updated || 0,
+          skipped: data.skipped || 0,
+          failed: data.failed || 0,
+          failedDetails: (data.details || []).filter(item => item.result === 'failed')
+        };
+
+        this.$message.success(data.message || '导入完成');
+
+        // 刷新列表与统计
+        this.fetchTemplates();
+        this.fetchStatistics();
+      } catch (error) {
+        console.error('导入失败:', error);
+        const detail = error.response?.data?.message || error.response?.data?.detail || error.message;
+        this.$message.error(`导入失败：${detail || '请稍后重试'}`);
+      } finally {
+        this.importing = false;
+      }
     },
     
     // 获取内容预览
@@ -1768,6 +2091,46 @@ export default {
         }
       }
     }
+  }
+}
+
+/* 导入模板弹窗 */
+.import-parse-ok {
+  color: #67c23a;
+  font-size: 13px;
+  line-height: 22px;
+}
+
+.import-parse-error {
+  color: #f56c6c;
+  font-size: 13px;
+  line-height: 22px;
+}
+
+.import-preview-list {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  max-height: 180px;
+  overflow-y: auto;
+  color: #606266;
+  font-size: 12px;
+  line-height: 22px;
+
+  li {
+    word-break: break-all;
+  }
+
+  .import-preview-meta {
+    color: #909399;
+    margin-left: 6px;
+  }
+}
+
+.import-result {
+  margin-top: 6px;
+
+  ul {
+    margin-top: 8px;
   }
 }
 </style>

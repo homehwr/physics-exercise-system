@@ -50,6 +50,12 @@ const routes = [
         component: () => import(/* webpackChunkName: "manage" */ "../components/manage/UserList.vue")
       },
       {
+        path: "user-statistics",
+        name: 'UserStatistics',
+        component: () => import(/* webpackChunkName: "manage" */ "../components/manage/UserStatistics.vue"),
+        meta: { title: '用户统计' }
+      },
+      {
         path: "create-template",
         component: () => import(/* webpackChunkName: "manage" */ "../components/manage/CreateBlank.vue")
       },
@@ -157,6 +163,11 @@ const routes = [
     path: '/quick-exam-show',
     name: 'quick-exam-show',
     component: () => import(/* webpackChunkName: "student-exam" */ '../views/student/QuickExamShow.vue') 
+  },
+  {
+    path: '/ai',
+    name: 'ai',
+    component: () => import(/* webpackChunkName: "student-exam" */ '../views/student/AIConsolidation.vue') 
   },
   {
     path: '/making',

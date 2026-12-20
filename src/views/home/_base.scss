@@ -1,0 +1,317 @@
+// ============================================================
+// 首页基础层：页面骨架 / 顶部头图 / 登录状态卡 / 底部操作条 / 页脚 / Vant 主题对齐
+// 约束：所有颜色来自 _variables.scss；Vant 组件内部类名统一用 ::v-deep 覆写。
+// ============================================================
+@use "variables" as *;
+
+.exam-home-page {
+  font-family: $font-sans;
+  color: $text;
+  background: $bg;
+  min-height: 100vh;
+  padding-bottom: 104px; // 给底部固定操作条留出空间
+  -webkit-font-smoothing: antialiased;
+}
+
+// 全局加载遮罩
+.loading-overlay {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: rgba(255, 255, 255, 0.9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+  backdrop-filter: blur(4px);
+}
+
+// ---------- 顶部头图 ----------
+.university-header {
+  position: relative;
+  z-index: 10;
+}
+
+.header-background {
+  position: relative;
+  overflow: hidden;
+  background: $header;
+  color: #fff;
+  padding: 18px #{$gutter} 46px;
+  border-radius: 0 0 20px 20px;
+}
+
+// 装饰：原子轨道线稿（纯描边、低透明度，纯装饰不响应鼠标）
+.header-decoration {
+  position: absolute;
+  right: -56px;
+  top: -72px;
+  width: 200px;
+  height: 200px;
+  pointer-events: none;
+}
+
+// 学院 Logo 是红字白底图，放在白色圆角牌里才整齐
+.logo-container {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  margin-bottom: 12px;
+}
+
+.university-logo {
+  height: 44px;
+  max-width: 100%;
+  padding: 6px 14px;
+  background: #fff;
+  border-radius: 10px;
+  object-fit: contain;
+  box-sizing: content-box;
+}
+
+.header-content {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.app-info {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+}
+
+.app-name {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.app-subtitle {
+  margin: 6px 0 0;
+  font-size: 13px;
+  letter-spacing: 3px;
+  opacity: 0.78;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+// 右侧时间：半透明圆角小块
+.current-time {
+  flex-shrink: 0;
+  padding: 6px 10px;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  text-align: right;
+}
+
+.current-time .time {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.current-time .date {
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.2;
+  opacity: 0.8;
+  white-space: nowrap;
+}
+
+// ---------- 登录状态卡：压在头图下沿形成层次 ----------
+.login-status-bar {
+  position: relative;
+  z-index: 20; // 必须高于头图(z-index 10)，否则压住的卡片上沿会被头图盖住
+  margin: -28px #{$gutter} 20px;
+  padding: 14px 16px;
+  background: #fff;
+  border: 1px solid $border;
+  border-radius: $radius-lg;
+  box-shadow: $shadow-md;
+}
+
+.user-info {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.user-info .van-image {
+  flex-shrink: 0;
+  margin-right: 12px;
+}
+
+.user-details {
+  flex: 1;
+  min-width: 0;
+}
+
+.user-details h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: $text;
+}
+
+.user-details p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: $text-3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.login-prompt,
+.teacher-redirect {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.login-prompt p,
+.teacher-redirect p {
+  margin: 0;
+  font-size: 14px;
+  color: $text-2;
+}
+
+// ---------- 主内容区 ----------
+.main-content {
+  padding: 0 #{$gutter};
+}
+
+// ---------- 底部固定操作条 ----------
+.action-button-container {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 100;
+  display: flex;
+  justify-content: center;
+  padding: 12px #{$gutter} calc(12px + env(safe-area-inset-bottom));
+  background: rgba(255, 255, 255, 0.88);
+  border-top: 1px solid $border;
+  backdrop-filter: blur(10px);
+}
+
+.action-button,
+.login-button {
+  width: 100%;
+  max-width: 360px;
+  height: 48px;
+  font-size: 16px;
+  font-weight: 600;
+  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.25);
+  transition: transform $duration $ease, box-shadow $duration $ease;
+}
+
+.action-button:hover,
+.login-button:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px rgba(37, 99, 235, 0.32);
+}
+
+.action-button:active,
+.login-button:active {
+  transform: scale(0.98);
+}
+
+// ---------- 页脚 ----------
+.creator-info {
+  text-align: center;
+  color: $text-3;
+  font-size: 12px;
+  line-height: 1.8;
+  padding: 8px 0 12px;
+}
+
+.creator-info p {
+  margin: 0;
+}
+
+.creator-info a {
+  color: $text-3;
+}
+
+// ---------- Vant 组件主题对齐（Vant 默认主按钮是绿色，统一成主色蓝） ----------
+::v-deep .van-button--primary {
+  background: $primary;
+  border-color: $primary;
+}
+
+::v-deep .van-button--primary.van-button--plain {
+  background: transparent;
+  color: $primary;
+}
+
+::v-deep .van-button--primary.van-button--plain:active {
+  color: #fff;
+}
+
+// 标签改成"浅底深字"，比实心色块更轻
+::v-deep .van-tag {
+  font-weight: 500;
+}
+
+::v-deep .van-tag--primary {
+  background: $primary-soft;
+  color: $primary-dark;
+}
+
+::v-deep .van-tag--success {
+  background: $success-soft;
+  color: $success;
+}
+
+::v-deep .van-tag--warning {
+  background: $warning-soft;
+  color: $warning;
+}
+
+::v-deep .van-tag--danger {
+  background: $danger-soft;
+  color: $danger;
+}
+
+::v-deep .van-tag--default {
+  background: $surface;
+  color: $text-3;
+}
+
+::v-deep .van-progress__portion,
+::v-deep .van-progress__pivot {
+  border-radius: 4px;
+}
+
+::v-deep .van-circle__text {
+  font-weight: 700;
+  color: $primary-dark;
+}
+
+::v-deep .van-image__img {
+  background: $surface;
+}
+
+// 页脚"使用说明"是 Element 的 el-link，颜色对齐主色
+::v-deep .creator-info .el-link--primary {
+  color: $primary;
+}
+
+::v-deep .creator-info .el-link--primary:hover {
+  color: $primary-dark;
+}

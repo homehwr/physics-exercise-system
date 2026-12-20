@@ -148,9 +148,10 @@
               size="small"
               icon="el-icon-download"
               @click="exportData"
+              :loading="listExporting"
               :disabled="tableData.length === 0"
             >
-              导出
+              导出列表(Excel)
             </el-button>
           </div>
         </div>
@@ -331,12 +332,23 @@
           
           <el-table-column
             label="操作"
-            width="320"
+            width="400"
             align="center"
             fixed="right"
           >
             <template slot-scope="scope">
               <div class="action-buttons">
+                <!-- 导出成绩按钮 -->
+                <el-button
+                  type="text"
+                  size="small"
+                  style="color: #409EFF;"
+                  icon="el-icon-download"
+                  @click="handleExportScores(scope.row)"
+                >
+                  导出成绩
+                </el-button>
+
                 <!-- 查看统计按钮 -->
                 <el-button
                   type="text"
@@ -663,6 +675,14 @@
       
       <span slot="footer" class="dialog-footer">
         <el-button @click="handleStatsDialogClose">关闭</el-button>
+        <el-button
+          type="success"
+          icon="el-icon-download"
+          @click="handleExportScores(currentAssessment)"
+          :loading="exporting"
+        >
+          导出成绩
+        </el-button>
         <el-button
           v-if="isCurrentAssessmentEnded"
           type="warning"
@@ -1087,6 +1107,85 @@
       
       <span slot="footer" class="dialog-footer">
         <el-button @click="handleDetailedStatsDialogClose">关闭</el-button>
+        <el-button
+          type="success"
+          icon="el-icon-download"
+          @click="handleExportScores(currentAssessment)"
+          :loading="exporting"
+        >
+          导出成绩
+        </el-button>
+      </span>
+    </el-dialog>
+
+    <!-- 导出成绩对话框 -->
+    <el-dialog
+      title="导出成绩单"
+      :visible.sync="exportDialogVisible"
+      width="520px"
+      :close-on-click-modal="false"
+      class="export-dialog"
+      append-to-body
+    >
+      <div v-loading="exportClassLoading">
+        <el-alert
+          type="info"
+          :closable="false"
+          show-icon
+          style="margin-bottom: 18px;"
+          title="测评进行中也可以导出，导出的为当前已提交学生的成绩"
+        />
+
+        <el-form label-width="100px" size="small">
+          <el-form-item label="测评">
+            <div class="export-assessment-title">
+              {{ exportTarget?.title || '未命名测评' }}
+              <el-tag size="mini" type="info" style="margin-left: 8px;">
+                接入码 {{ exportTarget?.access_code }}
+              </el-tag>
+            </div>
+          </el-form-item>
+
+          <el-form-item label="班级筛选">
+            <el-select
+              v-model="exportForm.class_name"
+              placeholder="全部班级"
+              clearable
+              filterable
+              style="width: 100%;"
+            >
+              <el-option label="全部班级" value="" />
+              <el-option
+                v-for="item in exportClassOptions"
+                :key="item.name"
+                :label="`${item.name}（参与 ${item.total} 人 / 已提交 ${item.submitted} 人）`"
+                :value="item.name"
+              />
+            </el-select>
+          </el-form-item>
+
+          <el-form-item label="导出范围">
+            <el-checkbox v-model="exportForm.include_unsubmitted">
+              包含已加入但未提交的学生
+            </el-checkbox>
+          </el-form-item>
+        </el-form>
+
+        <div v-if="exportClassOptions.length === 0 && !exportClassLoading" class="export-empty-hint">
+          暂无学生参与该测评，导出的成绩单将只包含测评信息。
+        </div>
+      </div>
+
+      <span slot="footer" class="dialog-footer">
+        <el-button @click="exportDialogVisible = false">取消</el-button>
+        <el-button
+          type="primary"
+          icon="el-icon-download"
+          :loading="exporting"
+          @click="confirmExportScores"
+        >
+          确认导出
+        </el-button>
       </span>
     </el-dialog>
 
@@ -1350,7 +1449,19 @@ export default {
       studentSearchText: '',
       
       // 学生详情折叠面板
-      activeQuestionCollapse: ['question']
+      activeQuestionCollapse: ['question'],
+
+      // 导出成绩相关
+      exportDialogVisible: false,
+      exporting: false,
+      listExporting: false,
+      exportClassLoading: false,
+      exportTarget: null,
+      exportClassOptions: [],
+      exportForm: {
+        class_name: '',
+        include_unsubmitted: false
+      }
     };
   },
   
@@ -1465,17 +1576,30 @@ export default {
           params
         });
         
-        this.tableData = response.data || [];
-        this.pagination.total = this.tableData.length;
-        
-        // 计算统计信息
-        this.calculateStatistics();
+        const payload = response.data || {};
+        // 兼容旧格式（直接返回数组）与新格式（{items, total, ...}）
+        const items = Array.isArray(payload) ? payload : (payload.items || []);
+
+        this.tableData = items;
+
+        if (Array.isArray(payload)) {
+          this.pagination.total = items.length;
+          this.calculateStatistics();
+        } else {
+          this.pagination.total = payload.total || 0;
+          this.totalCount = payload.total || 0;
+          this.activeCount = payload.active_count || 0;
+          this.endedCount = payload.ended_count || 0;
+        }
         
       } catch (error) {
         console.error('获取测评列表失败:', error);
         this.$message.error('获取测评列表失败，请检查网络连接');
         this.tableData = [];
         this.pagination.total = 0;
+        this.totalCount = 0;
+        this.activeCount = 0;
+        this.endedCount = 0;
       } finally {
         this.loading = false;
       }
@@ -1553,7 +1677,8 @@ export default {
         }
       } catch (error) {
         console.error('加载统计信息失败:', error);
-        this.$message.error('加载统计信息失败');
+        const detail = error.response?.data?.detail || error.response?.data?.message || error.message;
+        this.$message.error(`加载统计信息失败：${detail || '请稍后重试'}`);
       } finally {
         this.$set(row, 'viewStatsLoading', false);
       }
@@ -1585,7 +1710,9 @@ export default {
         
       } catch (error) {
         console.error('获取测评统计失败:', error);
-        this.$message.error('获取测评统计失败');
+        // 把后端返回的真实原因显示出来，方便排查
+        const detail = error.response?.data?.detail || error.response?.data?.message || error.message;
+        this.$message.error(`获取测评统计失败：${detail || '请稍后重试'}`);
         throw error;
       } finally {
         this.statsLoading = false;
@@ -1856,19 +1983,168 @@ export default {
       }
     },
     
-    // 导出数据
-    exportData() {
-      const dataStr = JSON.stringify(this.tableData, null, 2);
-      const dataUri = 'data:application/json;charset=utf-8,' + encodeURIComponent(dataStr);
-      
-      const exportFileDefaultName = `快速测评列表_${this.formatDate(new Date(), 'filename')}.json`;
-      
-      const linkElement = document.createElement('a');
-      linkElement.setAttribute('href', dataUri);
-      linkElement.setAttribute('download', exportFileDefaultName);
-      linkElement.click();
-      
-      this.$message.success('数据导出成功');
+    // 打开导出成绩弹窗
+    async handleExportScores(row) {
+      if (!row || !row.id) {
+        this.$message.warning('请先选择要导出成绩的测评');
+        return;
+      }
+
+      this.exportTarget = row;
+      this.exportForm.class_name = '';
+      this.exportForm.include_unsubmitted = false;
+      this.exportClassOptions = [];
+      this.exportDialogVisible = true;
+
+      await this.loadExportClassOptions(row.id);
+    },
+
+    // 加载可用于筛选的班级列表
+    async loadExportClassOptions(assessmentId) {
+      this.exportClassLoading = true;
+      try {
+        const userId = this.getUserId();
+        const response = await this.$axios.get(`/quick-assessment/class-options/${assessmentId}`, {
+          headers: { 'X-User-ID': userId }
+        });
+
+        const data = response.data || {};
+        if (data.success === false) {
+          throw new Error(data.message || '获取班级列表失败');
+        }
+        this.exportClassOptions = data.classes || [];
+      } catch (error) {
+        console.error('获取班级列表失败:', error);
+        this.$message.warning('获取班级列表失败，可在导出后手动筛选');
+        this.exportClassOptions = [];
+      } finally {
+        this.exportClassLoading = false;
+      }
+    },
+
+    // 确认导出成绩
+    async confirmExportScores() {
+      if (!this.exportTarget || !this.exportTarget.id) return;
+
+      this.exporting = true;
+      try {
+        const userId = this.getUserId();
+        const params = {};
+        if (this.exportForm.class_name) {
+          params.class_name = this.exportForm.class_name;
+        }
+        if (this.exportForm.include_unsubmitted) {
+          params.include_unsubmitted = true;
+        }
+
+        const response = await this.$axios.get(
+          `/quick-assessment/export-scores/${this.exportTarget.id}`,
+          {
+            headers: { 'X-User-ID': userId },
+            params,
+            responseType: 'blob'
+          }
+        );
+
+        // 后端返回 JSON 错误时（blob 形式），给出明确提示
+        if (response.data && response.data.type && response.data.type.indexOf('application/json') !== -1) {
+          const text = await response.data.text();
+          let message = '导出失败';
+          try {
+            const parsed = JSON.parse(text);
+            message = parsed.detail || parsed.message || message;
+          } catch (e) {
+            message = text || message;
+          }
+          throw new Error(message);
+        }
+
+        const filename = this.resolveExportFilename(response.headers);
+
+        const url = window.URL.createObjectURL(new Blob([response.data]));
+        const link = document.createElement('a');
+        link.href = url;
+        link.setAttribute('download', filename);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        window.URL.revokeObjectURL(url);
+
+        this.$message.success('成绩单导出成功，文件已开始下载');
+        this.exportDialogVisible = false;
+      } catch (error) {
+        console.error('导出成绩单失败:', error);
+        this.$message.error(`导出失败：${error.message || '请稍后重试'}`);
+      } finally {
+        this.exporting = false;
+      }
+    },
+
+    // 从响应头解析文件名
+    resolveExportFilename(headers = {}, fallbackName = '成绩单') {
+      const disposition = headers['content-disposition'] || '';
+      const utf8Match = /filename\*=UTF-8''([^;]+)/i.exec(disposition);
+      if (utf8Match) {
+        try {
+          return decodeURIComponent(utf8Match[1]);
+        } catch (e) {
+          return utf8Match[1];
+        }
+      }
+      const normalMatch = /filename="?([^";]+)"?/i.exec(disposition);
+      if (normalMatch) {
+        return normalMatch[1];
+      }
+      const title = (this.exportTarget && this.exportTarget.title) || '快速测评';
+      return `${title}_${fallbackName}_${this.formatDate(new Date(), 'filename')}.xlsx`;
+    },
+
+    // 导出测评汇总（Excel，按当前筛选条件导出全部）
+    async exportData() {
+      this.listExporting = true;
+
+      try {
+        const userId = this.getUserId();
+        const params = {};
+        if (this.searchForm.keyword) params.keyword = this.searchForm.keyword;
+        if (this.searchForm.status) params.status = this.searchForm.status;
+        if (this.searchForm.template_type) params.template_type = this.searchForm.template_type;
+
+        const response = await this.$axios.get('/quick-assessment/export-list', {
+          headers: { 'X-User-ID': userId },
+          params,
+          responseType: 'blob'
+        });
+
+        // 后端返回 JSON 错误时的处理
+        if (response.data && response.data.type && response.data.type.indexOf('application/json') !== -1) {
+          const text = await response.data.text();
+          let message = '导出失败';
+          try {
+            const parsed = JSON.parse(text);
+            message = parsed.detail || parsed.message || message;
+          } catch (e) {
+            message = text || message;
+          }
+          throw new Error(message);
+        }
+
+        const url = window.URL.createObjectURL(new Blob([response.data]));
+        const link = document.createElement('a');
+        link.href = url;
+        link.setAttribute('download', this.resolveExportFilename(response.headers, '汇总'));
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        window.URL.revokeObjectURL(url);
+
+        this.$message.success('测评汇总导出成功，文件已开始下载');
+      } catch (error) {
+        console.error('导出测评汇总失败:', error);
+        this.$message.error(`导出失败：${error.message || '请稍后重试'}`);
+      } finally {
+        this.listExporting = false;
+      }
     },
     
     // 返回题目管理
@@ -2888,6 +3164,26 @@ export default {
         color: #409EFF;
       }
     }
+  }
+}
+
+/* 导出成绩弹窗 */
+.export-dialog {
+  .export-assessment-title {
+    color: #303133;
+    font-size: 14px;
+    line-height: 24px;
+    word-break: break-all;
+  }
+
+  .export-empty-hint {
+    margin-top: 10px;
+    padding: 8px 12px;
+    background: #fdf6ec;
+    border: 1px solid #f5dab1;
+    border-radius: 4px;
+    color: #e6a23c;
+    font-size: 12px;
   }
 }
 </style>

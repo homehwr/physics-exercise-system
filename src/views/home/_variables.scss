@@ -1,0 +1,83 @@
+// ============================================================
+// 首页设计令牌（Design Tokens）
+// 职责：首页所有颜色 / 圆角 / 阴影 / 动效的唯一来源。
+// 约束：纯色 UI，不使用装饰性渐变；模板里 van-icon 的 color 需与这里保持一致。
+// 修改：换主题只改本文件，其余 scss 一律引用变量，不写死色值。
+// ============================================================
+
+// ---- 品牌与语义色 ----
+$primary: #2563eb; // 主色：按钮、链接、考试相关
+$primary-dark: #1d4ed8; // 主色深一档：强调数字
+$primary-soft: #eaf1ff; // 主色浅底：图标块、浅色面板
+$header: #1e3a8a; // 顶部头图底色（深蓝，纯色）
+
+$success: #16a34a; // 成功 / 学生 / 已批改
+$success-soft: #e7f6ed;
+$warning: #d97706; // 警告 / 快速测评 / 进行中
+$warning-soft: #fff4e5;
+$danger: #dc2626; // 危险 / 错误 / 低掌握度
+$danger-soft: #fdeceb;
+$purple: #7c3aed; // 紫色：考试记录、排行
+$purple-soft: #f1ebfe;
+
+// ---- 中性色 ----
+$text: #0f172a; // 正文标题
+$text-2: #475569; // 次级正文
+$text-3: #64748b; // 辅助说明（白底对比度 ≥ 4.5）
+$border: #e2e8f0; // 卡片描边
+$line: #eef2f7; // 内部分隔线 / 浅底描边
+$bg: #f3f5f9; // 页面底色（纯色）
+$surface: #f8fafc; // 卡片内的浅色面
+$placeholder: #cbd5e1; // 空状态图标
+
+// ---- 排版 ----
+$font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+  "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+
+// ---- 形状与层次 ----
+$radius-sm: 8px;
+$radius-md: 12px;
+$radius-lg: 16px;
+$shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04), 0 2px 8px rgba(15, 23, 42, 0.05);
+$shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
+
+// ---- 动效 ----
+$ease: cubic-bezier(0.2, 0, 0, 1);
+$duration: 0.2s;
+
+// ---- 布局 ----
+$content-max: 880px; // 桌面端内容最大宽度
+$gutter: 16px; // 页面左右留白
+
+// ---- 公共 mixin ----
+// 卡片容器：所有区块统一外观
+@mixin card($padding: 18px 16px) {
+  background: #fff;
+  border: 1px solid $border;
+  border-radius: $radius-lg;
+  padding: $padding;
+  margin-bottom: 16px;
+  box-shadow: $shadow-sm;
+}
+
+// 区块标题左侧的圆角图标块
+@mixin icon-tile($size) {
+  width: $size;
+  height: $size;
+  border-radius: $size * 0.28;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+// 区块小标题（如"知识点掌握""学习建议"）
+@mixin sub-title {
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: $text;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}

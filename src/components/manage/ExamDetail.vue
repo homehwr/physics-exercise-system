@@ -16,14 +16,19 @@
         >
           刷新数据
         </el-button>
-        <el-button
-          type="primary"
-          icon="el-icon-download"
-          @click="exportScores"
-          :loading="exporting"
+        <el-tooltip
+          content="导出当前已交卷学生的成绩单，考试未结束也可以导出"
+          placement="bottom"
         >
-          导出成绩单
-        </el-button>
+          <el-button
+            type="primary"
+            icon="el-icon-download"
+            @click="exportScores"
+            :loading="exporting"
+          >
+            导出成绩单
+          </el-button>
+        </el-tooltip>
       </div>
     </div>
 
@@ -201,9 +206,14 @@
               </el-row>
             </div>
 
-            <!-- 分数分布图表 -->
-            <div v-if="studentScores.length > 0" class="chart-section">
-              <h4>分数分布图表</h4>
+            <!-- 分数分布图表（基于全部已完成记录，不随分页变化） -->
+            <div v-if="studentScores.length > 0 || scoreDistribution.length > 0" class="chart-section">
+              <h4>
+                分数分布图表
+                <el-tag size="mini" type="info" style="margin-left: 8px;">
+                  全部 {{ pagination.total_count || 0 }} 份答卷
+                </el-tag>
+              </h4>
               <div ref="scoreDistributionChart" style="width: 100%; height: 300px; margin-top: 20px;"></div>
             </div>
 
@@ -1204,7 +1214,7 @@
 </template>
 
 <script>
-import * as echarts from 'echarts';
+import echarts, { getChartInstance } from '@/utils/echarts';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 
@@ -1250,6 +1260,8 @@ export default {
       sortBy: 'score_desc',
       sortingOptions: [],
       scoreStatistics: null,
+      // 分数分布（由后端基于全部记录计算，不随分页变化）
+      scoreDistribution: [],
       
       // 题目分析相关
       questionAnalysis: [],
@@ -1304,7 +1316,10 @@ export default {
       },
       
       // 导出状态
-      exporting: false
+      exporting: false,
+      
+      // 图表 resize 防抖定时器
+      resizeTimer: null
     };
   },
   
@@ -1335,6 +1350,12 @@ export default {
   beforeDestroy() {
     // 移除事件监听
     window.removeEventListener('resize', this.handleResize);
+    
+    // 清理防抖定时器
+    if (this.resizeTimer) {
+      clearTimeout(this.resizeTimer);
+      this.resizeTimer = null;
+    }
     
     // 销毁ECharts实例
     this.disposeCharts();
@@ -1426,6 +1447,8 @@ export default {
           this.pagination = data.pagination;
           this.sortingOptions = data.sorting?.options || [];
           this.scoreStatistics = data.statistics;
+          // 后端基于「全部记录」计算好的分布，避免图表跟随分页变化
+          this.scoreDistribution = data.score_distribution || [];
           
           // 渲染分数分布图表
           this.$nextTick(() => {
@@ -1443,40 +1466,50 @@ export default {
     },
     
     // 渲染分数分布图表
+    // 注意：必须使用后端基于「全部记录」计算的分布，否则翻页时图表会跟着变
     renderScoreDistributionChart() {
-      if (!this.$refs.scoreDistributionChart || this.studentScores.length === 0) {
+      if (!this.$refs.scoreDistributionChart) {
         return;
       }
       
-      // 销毁旧的图表实例
-      if (this.scoreDistributionChart) {
-        this.scoreDistributionChart.dispose();
-      }
+      let ranges = null;
       
-      // 初始化图表
-      this.scoreDistributionChart = echarts.init(this.$refs.scoreDistributionChart);
-      
-      // 计算分数分布
-      const scores = this.studentScores.map(s => s.total_score);
-      const maxScore = this.examInfo?.total_score || 100;
-      
-      // 创建分数区间
-      const ranges = [];
-      const rangeSize = maxScore / 10; // 分成10个区间
-      for (let i = 0; i < 10; i++) {
-        const start = i * rangeSize;
-        const end = (i + 1) * rangeSize;
-        ranges.push({
-          range: `${start.toFixed(0)}-${end.toFixed(0)}`,
-          count: 0
+      // 优先使用后端返回的全量分布数据
+      if (Array.isArray(this.scoreDistribution) && this.scoreDistribution.length > 0) {
+        ranges = this.scoreDistribution.map(item => ({
+          range: item.range,
+          count: item.count || 0
+        }));
+      } else if (this.studentScores.length > 0) {
+        // 兜底：后端未提供分布时，使用当前页数据本地计算
+        const scores = this.studentScores.map(s => s.total_score);
+        const maxScore = this.examInfo?.total_score || 100;
+        const rangeSize = maxScore / 10; // 分成10个区间
+        
+        ranges = [];
+        for (let i = 0; i < 10; i++) {
+          const start = i * rangeSize;
+          const end = (i + 1) * rangeSize;
+          ranges.push({
+            range: `${start.toFixed(0)}-${end.toFixed(0)}`,
+            count: 0
+          });
+        }
+        scores.forEach(score => {
+          const index = Math.min(Math.floor(score / rangeSize), 9);
+          ranges[index].count++;
         });
       }
       
-      // 统计每个区间的人数
-      scores.forEach(score => {
-        const index = Math.min(Math.floor(score / rangeSize), 9);
-        ranges[index].count++;
-      });
+      if (!ranges) {
+        return;
+      }
+      
+      // 复用已有图表实例（避免每次翻页都 dispose + init，减少闪烁与开销）
+      this.scoreDistributionChart = getChartInstance(
+        this.$refs.scoreDistributionChart,
+        this.scoreDistributionChart
+      );
       
       const option = {
         tooltip: {
@@ -1521,7 +1554,7 @@ export default {
         }]
       };
       
-      this.scoreDistributionChart.setOption(option);
+      this.scoreDistributionChart.setOption(option, true);
     },
     
     // 加载题目分析
@@ -1559,13 +1592,11 @@ export default {
         return;
       }
       
-      // 销毁旧的图表实例
-      if (this.questionAnalysisChart) {
-        this.questionAnalysisChart.dispose();
-      }
-      
-      // 初始化图表
-      this.questionAnalysisChart = echarts.init(this.$refs.questionAnalysisChart);
+      // 复用已有图表实例
+      this.questionAnalysisChart = getChartInstance(
+        this.$refs.questionAnalysisChart,
+        this.questionAnalysisChart
+      );
       
       // 准备数据
       const categories = this.questionAnalysis.map(q => `第${q.order}题`);
@@ -1646,7 +1677,7 @@ export default {
         }]
       };
       
-      this.questionAnalysisChart.setOption(option);
+      this.questionAnalysisChart.setOption(option, true);
     },
     
     // 加载知识点分析
@@ -1685,13 +1716,11 @@ export default {
         return;
       }
       
-      // 销毁旧的图表实例
-      if (this.knowledgeAnalysisChart) {
-        this.knowledgeAnalysisChart.dispose();
-      }
-      
-      // 初始化图表
-      this.knowledgeAnalysisChart = echarts.init(this.$refs.knowledgeAnalysisChart);
+      // 复用已有图表实例
+      this.knowledgeAnalysisChart = getChartInstance(
+        this.$refs.knowledgeAnalysisChart,
+        this.knowledgeAnalysisChart
+      );
       
       // 准备数据
       const knowledgeData = this.knowledgeAnalysis;
@@ -1779,7 +1808,7 @@ export default {
         }]
       };
       
-      this.knowledgeAnalysisChart.setOption(option);
+      this.knowledgeAnalysisChart.setOption(option, true);
     },
     
     // 查看学生答题详情
@@ -2280,17 +2309,22 @@ export default {
       }
     },
     
-    // 处理窗口大小变化
+    // 处理窗口大小变化（防抖，避免频繁重排导致卡顿）
     handleResize() {
-      if (this.scoreDistributionChart) {
-        this.scoreDistributionChart.resize();
+      if (this.resizeTimer) {
+        clearTimeout(this.resizeTimer);
       }
-      if (this.questionAnalysisChart) {
-        this.questionAnalysisChart.resize();
-      }
-      if (this.knowledgeAnalysisChart) {
-        this.knowledgeAnalysisChart.resize();
-      }
+      this.resizeTimer = setTimeout(() => {
+        if (this.scoreDistributionChart && !this.scoreDistributionChart.isDisposed()) {
+          this.scoreDistributionChart.resize();
+        }
+        if (this.questionAnalysisChart && !this.questionAnalysisChart.isDisposed()) {
+          this.questionAnalysisChart.resize();
+        }
+        if (this.knowledgeAnalysisChart && !this.knowledgeAnalysisChart.isDisposed()) {
+          this.knowledgeAnalysisChart.resize();
+        }
+      }, 150);
     },
     
     // 分页大小变化
@@ -2313,21 +2347,54 @@ export default {
           responseType: 'blob'
         });
         
+        // 后端出错时返回的是 JSON，需要转成可读的错误提示
+        if (response.data && response.data.type && response.data.type.indexOf('application/json') !== -1) {
+          const text = await response.data.text();
+          let message = '导出失败';
+          try {
+            const parsed = JSON.parse(text);
+            message = parsed.detail || parsed.message || message;
+          } catch (e) {
+            message = text || message;
+          }
+          throw new Error(message);
+        }
+        
         // 创建下载链接
         const url = window.URL.createObjectURL(new Blob([response.data]));
         const link = document.createElement('a');
         link.href = url;
-        link.setAttribute('download', `${this.examInfo?.title || '成绩单'}_${new Date().getTime()}.xlsx`);
+        link.setAttribute('download', this.resolveExportFilename(response.headers));
         document.body.appendChild(link);
         link.click();
+        document.body.removeChild(link);
+        window.URL.revokeObjectURL(url);
         
         this.$message.success('导出成功，文件已开始下载');
       } catch (error) {
         console.error('导出失败:', error);
-        this.$message.error('导出失败');
+        this.$message.error(`导出失败：${error.message || '请稍后重试'}`);
       } finally {
         this.exporting = false;
       }
+    },
+    
+    // 从响应头解析导出文件名（后端已使用 RFC 5987 编码中文名）
+    resolveExportFilename(headers = {}) {
+      const disposition = headers['content-disposition'] || '';
+      const utf8Match = /filename\*=UTF-8''([^;]+)/i.exec(disposition);
+      if (utf8Match) {
+        try {
+          return decodeURIComponent(utf8Match[1]);
+        } catch (e) {
+          return utf8Match[1];
+        }
+      }
+      const normalMatch = /filename="?([^";]+)"?/i.exec(disposition);
+      if (normalMatch) {
+        return normalMatch[1];
+      }
+      return `${this.examInfo?.title || '成绩单'}_${new Date().getTime()}.xlsx`;
     },
     
     // 返回上一页

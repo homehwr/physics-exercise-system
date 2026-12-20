@@ -1,0 +1,331 @@
+// ============================================================
+// 系统数据概览卡 + 快速操作宫格
+// 约束：数字使用 tabular-nums 保证纵向对齐；今日数据用"主色浅底"单一面板，不再多层渐变。
+// ============================================================
+@use "variables" as *;
+
+// 区块标题：图标块 + 标题
+.section-title {
+  display: flex;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.section-title h3 {
+  margin: 0 0 0 8px;
+  font-size: 16px;
+  font-weight: 600;
+  color: $text;
+}
+
+.section-icon {
+  @include icon-tile(28px);
+
+  color: $primary;
+  background: $primary-soft;
+}
+
+// 标题图标块的语义色变体
+.section-icon.success {
+  background: $success-soft;
+  color: $success;
+}
+
+.section-icon.warning {
+  background: $warning-soft;
+  color: $warning;
+}
+
+.section-icon.purple {
+  background: $purple-soft;
+  color: $purple;
+}
+
+// ---------- 系统数据概览 ----------
+.stats-card {
+  @include card;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.stat-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  background: $surface;
+  border: 1px solid $line;
+  border-radius: $radius-md;
+  transition: transform $duration $ease, box-shadow $duration $ease, border-color $duration $ease;
+}
+
+.stat-item:hover {
+  transform: translateY(-2px);
+  border-color: #c7d8fb;
+  background: #fff;
+  box-shadow: $shadow-sm;
+}
+
+.stat-icon {
+  @include icon-tile(40px);
+
+  margin-right: 2px;
+}
+
+.stat-icon.exam {
+  background: $primary-soft;
+}
+
+.stat-icon.student {
+  background: $success-soft;
+}
+
+.stat-icon.question {
+  background: $warning-soft;
+}
+
+.stat-icon.record {
+  background: $purple-soft;
+}
+
+.stat-info {
+  min-width: 0;
+}
+
+.stat-value {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: $text;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-label {
+  margin-top: 2px;
+  font-size: 12px;
+  color: $text-3;
+}
+
+// ---------- 今日数据（考试 + 快速测评合并为一个面板） ----------
+.today-panel {
+  padding: 12px;
+  background: $primary-soft;
+  border: 1px solid #d6e3fb;
+  border-radius: $radius-md;
+  margin-bottom: 14px;
+}
+
+.today-stats {
+  display: flex;
+  justify-content: space-around;
+}
+
+.today-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.today-item + .today-item {
+  border-left: 1px solid rgba(37, 99, 235, 0.16);
+}
+
+.today-label {
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: $text-2;
+}
+
+.today-value {
+  font-size: 20px;
+  font-weight: 700;
+  color: $primary-dark;
+  font-variant-numeric: tabular-nums;
+}
+
+.today-quick-stats {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(37, 99, 235, 0.16);
+}
+
+.today-quick-title {
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: $text-2;
+  text-align: center;
+}
+
+.today-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.today-quick-item {
+  padding: 6px 8px;
+  text-align: center;
+  background: rgba(255, 255, 255, 0.75);
+  border-radius: $radius-sm;
+}
+
+.today-quick-label {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 12px;
+  color: $text-3;
+}
+
+.today-quick-value {
+  display: block;
+  font-size: 18px;
+  font-weight: 700;
+  color: $warning;
+  font-variant-numeric: tabular-nums;
+}
+
+// ---------- 快速测评统计（累计） ----------
+.quick-stats-section {
+  padding: 14px 12px 12px;
+  background: $surface;
+  border: 1px solid $line;
+  border-radius: $radius-md;
+}
+
+.quick-stats-title {
+  @include sub-title;
+
+  color: $text;
+}
+
+.quick-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.quick-stat-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 10px 6px;
+  background: #fff;
+  border: 1px solid $line;
+  border-radius: 10px;
+}
+
+.quick-stat-icon {
+  @include icon-tile(28px);
+
+  margin-bottom: 6px;
+}
+
+.quick-stat-icon.total,
+.quick-stat-icon.active {
+  background: $warning-soft;
+}
+
+.quick-stat-icon.ended {
+  background: $surface;
+}
+
+.quick-stat-info {
+  min-width: 0;
+}
+
+.quick-stat-value {
+  font-size: 18px;
+  font-weight: 700;
+  color: $text;
+  font-variant-numeric: tabular-nums;
+}
+
+.quick-stat-label {
+  margin-top: 2px;
+  font-size: 12px;
+  color: $text-3;
+}
+
+.quick-participation {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid $line;
+}
+
+.participation-item {
+  display: flex;
+  align-items: center;
+  font-size: 12px;
+  color: $text-2;
+}
+
+.participation-item .van-icon {
+  margin-right: 4px;
+}
+
+// ---------- 快速操作宫格 ----------
+.action-card {
+  @include card(8px 4px);
+}
+
+.action-icon {
+  width: 52px;
+  height: 52px;
+  margin: 0 auto 8px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform $duration $ease;
+}
+
+.action-icon:active {
+  transform: scale(0.94);
+}
+
+.action-icon.exam {
+  background: $primary-soft;
+  color: $primary;
+}
+
+.action-icon.quick {
+  background: $warning-soft;
+  color: $warning;
+}
+
+.action-icon.analysis {
+  background: $success-soft;
+  color: $success;
+}
+
+.action-icon.ranking {
+  background: $purple-soft;
+  color: $purple;
+}
+
+.action-text {
+  font-size: 13px;
+  font-weight: 500;
+  color: $text-2;
+}
+
+::v-deep .van-grid-item__content {
+  padding: 10px 4px;
+  background: transparent;
+}
+
+::v-deep .van-grid-item__content:active {
+  background: $surface;
+}

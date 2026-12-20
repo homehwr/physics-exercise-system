@@ -1,0 +1,211 @@
+// ============================================================
+// 响应式：手机优先，≥768px 进入桌面布局（内容居中、栅格展开）
+// 约束：断点只用 768 / 480 / 360 三档，避免碎片化。
+// ============================================================
+@use "variables" as *;
+
+// ---------- 桌面端 ----------
+@media (min-width: 768px) {
+  .header-background {
+    padding: 26px 24px 54px;
+  }
+
+  .university-logo {
+    height: 50px;
+  }
+
+  .app-name {
+    font-size: 30px;
+  }
+
+  .app-subtitle {
+    font-size: 14px;
+  }
+
+  // 头图内容 / 登录卡 / 主内容统一居中对齐到同一最大宽度
+  .header-content,
+  .login-status-bar,
+  .main-content {
+    width: 100%;
+    max-width: $content-max;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .header-content {
+    padding: 0 $gutter;
+  }
+
+  .login-status-bar {
+    margin-top: -30px;
+    margin-bottom: 24px;
+    padding: 16px 20px;
+  }
+
+  .main-content {
+    padding: 0;
+  }
+
+  .stats-card,
+  .today-card,
+  .active-exam-card,
+  .recent-exam-card,
+  .guide-card,
+  .benefits-card,
+  .features-showcase {
+    padding: 22px 24px;
+  }
+
+  .stat-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .study-stats {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  // 桌面端活动详情：四列，数值在上、标签在下
+  .activity-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .activity-info {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .guide-features {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .action-card {
+    padding: 14px 24px;
+  }
+
+  // 未登录区：欢迎卡通栏，权益卡与特色卡并排
+  .login-guide {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+
+  .login-guide > div {
+    margin-bottom: 0;
+  }
+
+  .guide-card {
+    grid-column: 1 / -1;
+  }
+
+  .features-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+  }
+
+  // 特色卡改为纵向排布
+  .feature-showcase {
+    flex-direction: column;
+    text-align: center;
+    align-items: center;
+  }
+
+  .benefits-list li {
+    font-size: 14px;
+  }
+}
+
+// ---------- 小屏手机 ----------
+@media (max-width: 480px) {
+  .login-prompt,
+  .teacher-redirect {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+  }
+
+  .login-prompt .van-button,
+  .teacher-redirect .van-button {
+    width: 100%;
+    margin-top: 10px;
+  }
+
+  .app-name {
+    font-size: 23px;
+  }
+
+  .current-time .time {
+    font-size: 17px;
+  }
+
+  .stat-value {
+    font-size: 20px;
+  }
+
+  .activity-value {
+    font-size: 15px;
+  }
+  .quick-stat-value {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 360px) {
+  .header-background {
+    padding: 14px 10px 42px;
+  }
+
+  .app-name {
+    font-size: 19px;
+  }
+
+  .app-subtitle {
+    font-size: 11px;
+  }
+
+  // 极窄屏只保留时间，日期隐藏
+  .current-time .date {
+    display: none;
+  }
+
+  .stat-item,
+  .study-stat {
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .stat-icon,
+  .study-stat .stat-icon {
+    margin-right: 0;
+    margin-bottom: 6px;
+  }
+
+  .stat-label,
+  .study-stat .stat-label {
+    font-size: 11px;
+  }
+
+  // 极窄屏试卷行上下堆叠，按钮通栏
+  .exam-main {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .exam-actions .van-button {
+    width: 100%;
+  }
+
+  .quick-stats-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .quick-stat-item {
+    flex-direction: row;
+    text-align: left;
+  }
+
+  .quick-stat-icon {
+    margin-right: 8px;
+    margin-bottom: 0;
+  }
+}

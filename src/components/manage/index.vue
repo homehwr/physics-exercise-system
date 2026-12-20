@@ -425,8 +425,8 @@
 </template>
 
 <script>
-import * as echarts from 'echarts';
-import { 
+import echarts from '@/utils/echarts';
+import {
   getTeacherOverview,
   getScoreTrend,
   getScoreDistribution,

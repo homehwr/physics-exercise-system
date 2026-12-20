@@ -66,7 +66,7 @@
               <span>用户管理</span>
             </template>
             <el-menu-item index="/manage/UserList">用户列表</el-menu-item>
-            <el-menu-item index="">用户统计</el-menu-item>
+            <el-menu-item index="/manage/user-statistics">用户统计</el-menu-item>
           </el-submenu>
           
           <el-submenu index="3">

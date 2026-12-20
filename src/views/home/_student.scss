@@ -1,0 +1,501 @@
+// ============================================================
+// 学生登录后区块：今日学习情况 / 活动详情 / 知识点 / 学习建议 / 试卷列表
+// 约束：仅当 isLoggedIn && duty == 0 时渲染；配色语义：
+//       蓝色=考试，橙色=快速测评，绿色=正确，红色=错误。
+// ============================================================
+@use "variables" as *;
+
+.today-card,
+.active-exam-card,
+.recent-exam-card {
+  @include card;
+}
+
+.today-header {
+  position: relative;
+}
+
+.today-date {
+  margin-left: auto;
+  padding: 3px 8px;
+  font-size: 12px;
+  color: $text-3;
+  background: $surface;
+  border-radius: 6px;
+}
+
+// ---------- 进度环 + 学习数据 ----------
+.today-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.progress-section {
+  text-align: center;
+  margin-bottom: 16px;
+}
+
+.progress-label {
+  margin-top: 8px;
+  font-size: 13px;
+  color: $text-2;
+}
+
+.study-stats {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  width: 100%;
+}
+
+.study-stat {
+  display: flex;
+  align-items: center;
+  padding: 10px 12px;
+  background: $surface;
+  border: 1px solid $line;
+  border-radius: $radius-md;
+}
+
+.study-stat .stat-icon {
+  @include icon-tile(32px);
+
+  margin-right: 10px;
+}
+
+.study-stat .stat-icon.correct {
+  background: $success-soft;
+}
+
+.study-stat .stat-icon.wrong {
+  background: $danger-soft;
+}
+
+.study-stat .stat-icon.time {
+  background: $warning-soft;
+}
+
+.study-stat .stat-icon.rate {
+  background: $primary-soft;
+}
+
+.study-stat .stat-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.study-stat .stat-value {
+  font-size: 17px;
+}
+
+.study-stat .stat-label {
+  font-size: 12px;
+}
+
+// ---------- 今日活动详情 ----------
+.activity-stats {
+  margin: 4px 0 16px;
+  padding: 14px 12px;
+  background: $surface;
+  border: 1px solid $line;
+  border-radius: $radius-md;
+}
+
+.activity-title {
+  @include sub-title;
+}
+
+// 手机端：单列"标签在左、数值在右"的键值行；桌面端四列（见 _responsive.scss）
+.activity-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+.activity-item {
+  display: flex;
+  align-items: center;
+  padding: 10px 12px;
+  background: #fff;
+  border: 1px solid $line;
+  border-radius: 10px;
+}
+
+.activity-icon {
+  @include icon-tile(30px);
+
+  margin-right: 8px;
+}
+
+.activity-icon.exam {
+  background: $primary-soft;
+}
+
+.activity-icon.quick,
+.activity-icon.quick-rate {
+  background: $warning-soft;
+}
+
+.activity-icon.exam-rate {
+  background: $success-soft;
+}
+
+.activity-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+// DOM 顺序是 value 在前、label 在后；用 order 调成"标签左、数值右"
+.activity-value {
+  order: 2;
+  white-space: nowrap;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: $text;
+  font-variant-numeric: tabular-nums;
+}
+
+.activity-label {
+  order: 1;
+  font-size: 12px;
+  line-height: 1.4;
+  color: $text-2;
+}
+
+.blank-details {
+  margin-top: 10px;
+  padding: 8px 12px;
+  background: #fff;
+  border: 1px solid $line;
+  border-radius: 10px;
+}
+
+.blank-stat-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 3px 0;
+  font-size: 12px;
+}
+
+.blank-stat-label {
+  flex: 1;
+  color: $text-2;
+}
+
+.blank-stat-value {
+  min-width: 40px;
+  text-align: right;
+  font-weight: 600;
+  color: $primary-dark;
+  font-variant-numeric: tabular-nums;
+}
+
+// ---------- 知识点掌握 ----------
+.knowledge-summary {
+  margin-bottom: 16px;
+  padding: 14px 12px;
+  background: $surface;
+  border: 1px solid $line;
+  border-radius: $radius-md;
+}
+
+.knowledge-summary h4 {
+  @include sub-title;
+}
+
+.knowledge-items {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.knowledge-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+  background: #fff;
+  border: 1px solid $line;
+  border-radius: 10px;
+}
+
+// 第一行：知识点名 + 等级；第二行：进度条 + 百分比
+.knowledge-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+}
+
+.knowledge-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: $text;
+}
+
+.mastery-level {
+  min-width: 60px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+  border-radius: 999px;
+}
+
+.mastery-level.level-good {
+  background: $success-soft;
+  color: $success;
+}
+
+.mastery-level.level-practice {
+  background: $primary-soft;
+  color: $primary-dark;
+}
+
+.mastery-level.level-improve {
+  background: $danger-soft;
+  color: $danger;
+}
+
+.knowledge-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.knowledge-progress .van-progress {
+  flex: 1;
+}
+
+.mastery-rate {
+  min-width: 36px;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 600;
+  color: $text-2;
+  font-variant-numeric: tabular-nums;
+}
+
+// ---------- 学习建议 ----------
+.study-tips {
+  padding: 14px 12px;
+  background: $warning-soft;
+  border: 1px solid #fde5c4;
+  border-left: 3px solid $warning;
+  border-radius: $radius-md;
+}
+
+.study-tips h4 {
+  @include sub-title;
+}
+
+.tips-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tip-item {
+  display: flex;
+  align-items: flex-start;
+  font-size: 13px;
+  line-height: 1.6;
+  color: $text-2;
+}
+
+.tip-item .van-icon {
+  flex-shrink: 0;
+  margin: 3px 6px 0 0;
+}
+
+// ---------- 试卷列表（进行中 / 近期） ----------
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.card-header .section-title {
+  margin-bottom: 0;
+}
+
+.section-icon.danger {
+  background: $danger-soft;
+  color: $danger;
+}
+
+.exam-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.exam-item {
+  padding: 14px 8px;
+  margin: 0 -8px;
+  border-bottom: 1px solid $line;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background-color $duration $ease;
+}
+
+.exam-item:hover {
+  background: $surface;
+}
+
+.exam-item:last-child {
+  border-bottom: none;
+}
+
+.exam-title {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: $text;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.exam-time {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: $text-3;
+}
+
+// 进行中的试卷：信息 + 状态标签同行
+.active-exam-card .exam-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.exam-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.exam-status {
+  flex-shrink: 0;
+}
+
+.exam-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.exam-progress .van-progress {
+  flex: 1;
+}
+
+.progress-text {
+  min-width: 72px;
+  text-align: right;
+  font-size: 12px;
+  color: $primary-dark;
+  font-variant-numeric: tabular-nums;
+}
+
+// 近期试卷：日期牌 + 标题 + 操作按钮
+.exam-main {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.exam-meta {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+}
+
+// 日历式日期牌
+.exam-date {
+  flex-shrink: 0;
+  min-width: 48px;
+  margin-right: 12px;
+  padding: 6px 4px;
+  text-align: center;
+  background: $primary-soft;
+  border-radius: 10px;
+}
+
+.exam-date .day {
+  display: block;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: $primary-dark;
+  font-variant-numeric: tabular-nums;
+}
+
+.exam-date .month {
+  display: block;
+  font-size: 11px;
+  color: $text-3;
+}
+
+.exam-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.exam-content .exam-title {
+  margin-bottom: 4px;
+}
+
+.exam-status-info {
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: $text-3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.exam-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.exam-actions {
+  flex-shrink: 0;
+}
+
+// ---------- 空状态 ----------
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 0 24px;
+  text-align: center;
+}
+
+.empty-text {
+  margin: 12px 0 16px;
+  font-size: 15px;
+  color: $text-3;
+}
+
+.empty-button {
+  width: 140px;
+}

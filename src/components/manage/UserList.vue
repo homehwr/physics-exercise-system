@@ -290,6 +290,23 @@
           <p>已选择文件：{{ uploadFile.name }}</p>
           <p>文件大小：{{ (uploadFile.size / 1024).toFixed(2) }} KB</p>
         </div>
+
+        <!-- 导入结果 -->
+        <div v-if="importResult" class="import-result">
+          <el-alert
+            :type="importResult.failed_count > 0 ? 'warning' : 'success'"
+            :closable="false"
+            :title="`导入完成：成功 ${importResult.success_count} 个，失败 ${importResult.failed_count} 个`"
+          />
+          <ul v-if="importResult.failed_items && importResult.failed_items.length" class="import-failed-list">
+            <li v-for="(item, index) in importResult.failed_items" :key="index">
+              第 {{ item.row }} 行{{ item.account ? `（${item.account}）` : '' }}：{{ item.reason }}
+            </li>
+          </ul>
+          <p v-if="importResult.has_more" class="import-failed-more">
+            仅显示前 10 条失败记录
+          </p>
+        </div>
       </div>
       
       <span slot="footer" class="dialog-footer">
@@ -394,6 +411,7 @@ export default {
       // 批量导入相关
       importDialogVisible: false,
       uploadFile: null,
+      importResult: null,
       operate_width: 210
     };
   },
@@ -855,6 +873,7 @@ export default {
     importUsers() {
       this.importDialogVisible = true;
       this.uploadFile = null;
+      this.importResult = null;
     },
     
     downloadTemplate() {
@@ -940,8 +959,23 @@ export default {
         });
         
         if (response.status === 200) {
-          this.$message.success(`成功导入 ${response.data.success_count} 个用户`);
-          this.importDialogVisible = false;
+          const data = response.data || {};
+          this.importResult = {
+            success_count: data.success_count || 0,
+            failed_count: data.failed_count || 0,
+            failed_items: data.failed_items || [],
+            has_more: (data.failed_count || 0) > (data.failed_items || []).length
+          };
+
+          if (this.importResult.failed_count > 0) {
+            this.$message.warning(
+              `导入完成：成功 ${this.importResult.success_count} 个，失败 ${this.importResult.failed_count} 个`
+            );
+          } else {
+            this.$message.success(`成功导入 ${this.importResult.success_count} 个用户`);
+            this.importDialogVisible = false;
+          }
+
           await this.fetchUsers();
         }
       } catch (error) {
