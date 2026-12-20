@@ -1,24 +1,55 @@
-# physics-exercise-system
+# 随机参数课堂测评系统（前端）
 
-## Project setup
-```
+面向理科课堂的在线测评平台。核心思路：题目参数（如小车速度、运动时间）随机生成，学生答案各不相同，但解题公式与方法一致——掌握方法就能做对，有效避免互相抄袭。
+
+## 技术栈
+
+- Vue 2.6 + Vue Router 3 + Vuex
+- Element UI（教师端）+ Vant 2（学生端）
+- ECharts 6（按需引入）、KaTeX + wangEditor（公式编辑）
+- axios、CryptoJS（请求签名）、xlsx（导入导出）
+
+后端基于 Django + django-ninja，不在此仓库中。
+
+## 主要功能
+
+**教师端**
+- 题库管理：常规填空题、随机参数题（参数规则 + 答案公式）
+- 试卷管理：组卷、发布、结束、成绩单导出
+- 快速测评：扫码接入、实时统计、按班级筛选导出成绩
+- 用户统计：角色/性别/年级/班级分布、活跃趋势、资料完善度
+- 题目模板 JSON 导入导出、用户批量导入
+
+**学生端**
+- 扫码进入考试 / 快速测评
+- 随机参数题目实时作答、结果查看
+- AI 巩固练习
+
+## 快速开始
+
+```bash
 npm install
+npm run serve     # 开发服务器
+npm run build     # 生产构建，产物在 dist/
+npm run lint      # 代码检查
 ```
 
-### Compiles and hot-reloads for development
+> 项目需要配套后端 API 才能登录和使用。前端请求地址在 `src/main.js` 中配置。
+
+## 目录结构
+
 ```
-npm run serve
+src/
+├── api/                    # 接口封装
+├── components/
+│   ├── manage/             # 教师端页面（题库、试卷、测评、统计）
+│   └── student/            # 学生端相关组件
+├── router/                 # 路由
+├── utils/                  # echarts 按需引入等工具
+├── views/                  # 页面入口
+└── main.js                 # 全局配置、axios 拦截器
 ```
 
-### Compiles and minifies for production
-```
-npm run build
-```
+## 说明
 
-### Lints and fixes files
-```
-npm run lint
-```
-
-### Customize configuration
-See [Configuration Reference](https://cli.vuejs.org/config/).
+本项目为本科毕业设计，前端代码开源供交流学习。数据库配置、密钥等敏感信息均不在本仓库中。
